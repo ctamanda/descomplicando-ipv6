@@ -25,3 +25,10 @@ pnpm-debug.log*
 
 # rascunho antigo, guardado só localmente
 _rascunho-antigo/
+
+# testes e capturas de verificação (só locais)
+capturas/
+test-results/
+playwright-report/
+docs/diagnostico.md
+tests/.olhar.mjs
