@@ -6,91 +6,158 @@ import { getExercicios } from '../lib/conteudo/exercicios';
 import { rotas } from '../lib/rotas';
 
 const partes = await getExercicios();
-const blocos = partes.flatMap((p) => p.grupos.flatMap((g) => g.exercicios)).filter((e) => e.titulo === 'Vamos praticar').length;
-const numerados = partes.flatMap((p) => p.grupos.flatMap((g) => g.exercicios)).length - blocos;
+const todos = partes.flatMap((p) => p.grupos.flatMap((g) => g.exercicios));
+const blocos = todos.filter((e) => e.titulo === 'Vamos praticar').length;
+const numerados = todos.length - blocos;
 ---
-<Base titulo="Exercícios" descricao="Todos os exercícios do manual Descomplicando o IPv6, com gabarito, organizados por parte.">
-  <Livro chave="exercicios">
+<Base titulo="Exercícios" descricao="Todos os exercícios do manual Descomplicando o IPv6, com gabarito, organizados por parte." menu="exercicios">
+  <Livro chave="exercicios" modo="rolagem">
+    <div class="exercicios-pagina">
       <p class="chapeu">Apêndice A · Praticar</p>
       <h1 class="titulo-secao">Exercícios</h1>
-      <p class="exercicios__intro">
-        Todos os exercícios do manual em um só lugar: {blocos} blocos “Vamos praticar” e {numerados} exercícios de
-        interpretação e cálculo. Tente responder antes de abrir o gabarito; se travar, volte à seção de origem.
+      <p class="exercicios__intro" data-total-exercicios={todos.length}>
+        Todos os {todos.length} exercícios do manual em um só lugar: {blocos} blocos “Vamos praticar” e {numerados}
+        exercícios de interpretação e cálculo. Tente responder antes de abrir o gabarito; se travar, volte à seção de origem.
       </p>
 
-      {partes.filter((p) => p.grupos.length).map(({ parte, grupos }) => (
-        <section class="exercicios__parte" data-parte-ex>
-          <button type="button" class="exercicios__resumo" aria-expanded="false" aria-controls={`ex-parte-${parte.data.numero}`}>
-            <span class="exercicios__num">{parte.data.numero}</span>
-            <span class="exercicios__titulo">{parte.data.titulo}</span>
-            <span class="exercicios__conta">
-              {grupos.reduce((n, g) => n + g.exercicios.length, 0)} exercícios
-            </span>
-          </button>
-          <div class="exercicios__conteudo" id={`ex-parte-${parte.data.numero}`} hidden>
-
-          {grupos.map(({ secao, exercicios }) => (
-            <section class="exercicios__secao" aria-labelledby={`ex-${secao.id.replace('.', '-')}`}>
-              <div class="exercicios__cabeca">
-                <h2 id={`ex-${secao.id.replace('.', '-')}`}>{secao.data.numero} {secao.data.titulo}</h2>
-                <a href={rotas.secao(secao.data)}>Ler a seção</a>
-              </div>
-              {exercicios.map((ex) => (
-                <div class="exercicio prosa" id={ex.id} data-exercicio-id={ex.id}>
-                  {ex.titulo !== 'Vamos praticar' && <h3 class="exercicio__titulo">{ex.titulo}</h3>}
-                  <Fragment set:html={ex.html} />
-                </div>
+      {partes.filter((p) => p.grupos.length).map(({ parte, grupos }) => {
+        const total = grupos.reduce((n, g) => n + g.exercicios.length, 0);
+        return (
+          <section class="exercicios__parte" data-parte-ex>
+            <h2 class="exercicios__cabecalho-parte">
+              <button type="button" class="exercicios__resumo" aria-expanded="false" aria-controls={`ex-parte-${parte.data.numero}`} data-total={total}>
+                <span class="exercicios__num">{parte.data.numero}</span>
+                <span class="exercicios__titulo">{parte.data.titulo}</span>
+                <span class="exercicios__conta">{total} {total === 1 ? 'exercício' : 'exercícios'}</span>
+              </button>
+            </h2>
+            <div class="exercicios__conteudo" id={`ex-parte-${parte.data.numero}`} hidden>
+              {grupos.map(({ secao, exercicios }) => (
+                <section class="exercicios__secao" aria-labelledby={`ex-${secao.id.replace('.', '-')}`}>
+                  <div class="exercicios__cabeca">
+                    <h3 id={`ex-${secao.id.replace('.', '-')}`}>{secao.data.numero} {secao.data.titulo}</h3>
+                    <a href={rotas.secao(secao.data)}>Ler a seção</a>
+                  </div>
+                  {exercicios.map((ex) => (
+                    <div class="exercicio prosa" id={ex.id} data-exercicio-id={ex.id}>
+                      {ex.titulo !== 'Vamos praticar' && <h4 class="exercicio__titulo">{ex.titulo}</h4>}
+                      <Fragment set:html={ex.html} />
+                    </div>
+                  ))}
+                </section>
               ))}
-            </section>
-          ))}
-          </div>
-        </section>
-      ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
   </Livro>
 </Base>
 
 <script>
-  // Abrir/fechar uma parte; o livro recalcula as páginas e fica na página do botão
+  const SEM_ANIMACAO = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function prepararGabarito(detalhes: HTMLDetailsElement) {
+    const resumo = detalhes.querySelector<HTMLElement>(':scope > summary');
+    if (!resumo || detalhes.dataset.pronto) return;
+    detalhes.dataset.pronto = 'true';
+    const resolucao = /resolução/i.test(resumo.textContent ?? '');
+    const nome = resolucao ? 'resolução' : 'gabarito';
+    const rotulo = document.createElement('span');
+    resumo.textContent = '';
+    resumo.classList.add('botao-gabarito');
+    const seta = document.createElement('span');
+    seta.className = 'botao-gabarito__seta';
+    seta.setAttribute('aria-hidden', 'true');
+    resumo.append(seta, rotulo);
+    // O conteúdo do gabarito ganha o título "Gabarito" (ou "Resolução")
+    const corpo = document.createElement('div');
+    corpo.className = 'exercicio__gabarito';
+    const titulo = document.createElement('p');
+    titulo.className = 'exercicio__gabarito-titulo';
+    titulo.textContent = resolucao ? 'Resolução' : 'Gabarito';
+    corpo.append(titulo);
+    while (resumo.nextSibling) corpo.append(resumo.nextSibling);
+    detalhes.append(corpo);
+    const pintar = () => (rotulo.textContent = `${detalhes.open ? 'Ocultar' : 'Ver'} ${nome}`);
+    pintar();
+    detalhes.addEventListener('toggle', pintar);
+  }
+
+  function prepararResposta(exercicio: HTMLElement) {
+    if (exercicio.querySelector('.exercicio__resposta')) return;
+    const id = exercicio.dataset.exercicioId!;
+    const campoId = `resposta-${id}`;
+    const caixa = document.createElement('div');
+    caixa.className = 'exercicio__resposta';
+    const rotulo = document.createElement('label');
+    rotulo.className = 'exercicio__rotulo';
+    rotulo.htmlFor = campoId;
+    rotulo.textContent = 'Sua resposta';
+    const campo = document.createElement('textarea');
+    campo.id = campoId;
+    campo.className = 'exercicio__campo';
+    campo.rows = 4;
+    campo.placeholder = 'Escreva sua resposta antes de conferir.';
+    campo.dataset.resposta = id;
+    caixa.append(rotulo, campo);
+    const gabarito = exercicio.querySelector('details.resposta');
+    if (gabarito) gabarito.before(caixa);
+    else exercicio.append(caixa);
+
+    const chave = `ipv6:exercicio:${id}`;
+    try {
+      campo.value = localStorage.getItem(chave) ?? '';
+    } catch {}
+    campo.addEventListener('input', () => {
+      try {
+        localStorage.setItem(chave, campo.value);
+      } catch {}
+    });
+  }
+
   document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLButtonElement>('.exercicios__resumo').forEach((botao) => {
+    const botoes = [...document.querySelectorAll<HTMLButtonElement>('.exercicios__resumo')];
+    if (!botoes.length) return;
+
+    // Acordeão: abrir um grupo fecha os outros e leva o título dele ao alto da área
+    botoes.forEach((botao) => {
       botao.addEventListener('click', () => {
-        const aberto = botao.getAttribute('aria-expanded') === 'true';
-        botao.setAttribute('aria-expanded', String(!aberto));
-        document.getElementById(botao.getAttribute('aria-controls')!)!.hidden = aberto;
-        botao.dispatchEvent(new Event('livro:reposicionar', { bubbles: true }));
+        const abrir = botao.getAttribute('aria-expanded') !== 'true';
+        botoes.forEach((outro) => {
+          const aberto = outro === botao ? abrir : false;
+          outro.setAttribute('aria-expanded', String(aberto));
+          document.getElementById(outro.getAttribute('aria-controls')!)!.hidden = !aberto;
+        });
+        if (!abrir) return;
+        const area = botao.closest<HTMLElement>('[data-texto]');
+        const titulo = botao.closest<HTMLElement>('.exercicios__parte')!;
+        if (area) {
+          const topo = titulo.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 8;
+          area.scrollTo({ top: topo, behavior: SEM_ANIMACAO.matches ? 'auto' : 'smooth' });
+        } else {
+          titulo.scrollIntoView({ block: 'start', behavior: SEM_ANIMACAO.matches ? 'auto' : 'smooth' });
+        }
       });
     });
 
-    document.querySelectorAll<HTMLElement>('[data-exercicio-id]').forEach((exercicio) => {
-      const id = exercicio.dataset.exercicioId!;
-      const campo = document.createElement('textarea');
-      campo.rows = 4;
-      campo.placeholder = 'Escreva sua resposta antes de conferir.';
-      campo.dataset.resposta = id;
-      const rotulo = document.createElement('label');
-      rotulo.className = 'exercicio__resposta';
-      const texto = document.createElement('span');
-      texto.textContent = 'Sua resposta';
-      rotulo.append(texto, campo);
-      const gabarito = exercicio.querySelector('details.resposta');
-      if (gabarito) gabarito.before(rotulo);
-      else exercicio.append(rotulo);
-      const chave = `ipv6:exercicio:${campo.dataset.resposta}`;
-      try {
-        campo.value = localStorage.getItem(chave) ?? '';
-      } catch {}
-      campo.addEventListener('input', () => {
-        try {
-          localStorage.setItem(chave, campo.value);
-        } catch {}
-      });
-    });
+    document.querySelectorAll<HTMLElement>('[data-exercicio-id]').forEach(prepararResposta);
+    document.querySelectorAll<HTMLDetailsElement>('.exercicio details.resposta').forEach(prepararGabarito);
   });
 </script>
 
 <style>
-  .folha--exercicios {
-    max-width: 48rem;
+  /* Conteúdo centralizado no livro (modo rolagem) */
+  .exercicios-pagina {
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 2rem 24px 3rem;
+  }
+  @media (max-width: 47.99rem) {
+    .exercicios-pagina {
+      padding: 1.25rem 16px 2.5rem;
+    }
   }
   .exercicios__intro {
     margin: 0 0 2rem;
@@ -103,22 +170,26 @@ const numerados = partes.flatMap((p) => p.grupos.flatMap((g) => g.exercicios)).l
   .exercicios__parte:last-of-type {
     border-bottom: 1px solid var(--linha);
   }
-  .exercicios__resumo {
-    width: 100%;
-    border: 0;
-    background: none;
-    text-align: left;
+  .exercicios__cabecalho-parte {
+    margin: 0;
     font: inherit;
+  }
+  .exercicios__resumo {
     display: grid;
     grid-template-columns: 2.25rem 1fr auto;
     align-items: baseline;
     gap: 0.5rem;
+    width: 100%;
     padding: 1rem 0.25rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
-    list-style: none;
   }
-    .exercicios__num {
-    color: var(--azul-claro);
+  .exercicios__num {
+    color: var(--numero-decorativo);
     font-family: var(--fonte-titulo);
     font-weight: 600;
     font-size: 1.5rem;
@@ -150,63 +221,153 @@ const numerados = partes.flatMap((p) => p.grupos.flatMap((g) => g.exercicios)).l
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
     transform: translateY(-0.15rem) rotate(45deg);
+    transition: transform 160ms ease;
   }
-  .exercicios__resumo[aria-expanded="true"] .exercicios__conta::after {
+  .exercicios__resumo[aria-expanded='true'] .exercicios__conta::after {
     transform: translateY(0.1rem) rotate(-135deg);
   }
 
-  .exercicios__secao {
-    padding: 0.5rem 0 1rem;
+  .exercicios__conteudo {
+    padding-bottom: 1rem;
+  }
+  .exercicios__secao + .exercicios__secao {
+    margin-top: 1.5rem;
   }
   .exercicios__cabeca {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.25rem 1rem;
     margin-top: 1rem;
   }
-  .exercicios__cabeca h2 {
+  .exercicios__cabeca h3 {
     margin: 0;
     color: var(--titulo);
+    font-family: var(--fonte-texto);
     font-size: 1rem;
     font-weight: 700;
   }
   .exercicios__cabeca a {
+    flex: none;
     font-size: 0.88rem;
     font-weight: 600;
     white-space: nowrap;
   }
+
   .exercicio :global(.bloco) {
     margin-top: 0.75rem;
   }
   .exercicio__titulo {
     margin: 1.25rem 0 0.35rem !important;
+    color: var(--titulo);
     font-size: 1.02rem !important;
   }
-  .exercicio__resposta {
+  /* Perguntas numeradas, 10 px entre itens */
+  .exercicio :global(ol) {
+    padding-left: 1.4em;
+  }
+  .exercicio :global(ol > li + li) {
+    margin-top: 10px;
+  }
+
+  /* Campo "Sua resposta" */
+  .exercicio :global(.exercicio__resposta) {
     display: grid;
-    gap: 0.35rem;
-    margin: 1rem 0;
+    gap: 0.45rem;
+    margin: 1.1rem 0 0.9rem;
   }
-  .exercicio__resposta span {
-    color: var(--titulo);
+  .exercicio :global(.exercicio__rotulo) {
+    color: var(--texto-2);
+    font-size: 0.72rem;
     font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
   }
-  .exercicio__resposta textarea {
+  .exercicio :global(.exercicio__campo) {
+    display: block;
     width: 100%;
-    min-height: 5rem;
-    padding: 0.65rem 0.75rem;
+    min-height: 110px;
+    padding: 12px 14px;
     border: 1px solid var(--linha);
-    border-radius: 8px;
-    resize: vertical;
+    border-radius: 12px;
     background: var(--fundo);
     color: var(--texto);
-    font: inherit;
+    font: 400 15px/1.5 var(--fonte-texto);
+    resize: vertical;
+  }
+  .exercicio :global(.exercicio__campo::placeholder) {
+    color: var(--texto-2);
+    opacity: 0.85;
+  }
+  .exercicio :global(.exercicio__campo:focus-visible) {
+    outline: 2px solid var(--foco);
+    outline-offset: 1px;
+    border-color: var(--foco);
+  }
+
+  /* Botão "Ver gabarito": secundário (contorno), com seta que gira */
+  .exercicio :global(.resposta) {
+    margin-top: 0.25rem;
+  }
+  .exercicio :global(.resposta > summary.botao-gabarito) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 1.05rem;
+    border: 1.5px solid var(--azul);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--titulo);
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+  }
+  :global(:root[data-theme='escuro']) .exercicio :global(.resposta > summary.botao-gabarito) {
+    border-color: var(--azul-claro);
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='claro'])) .exercicio :global(.resposta > summary.botao-gabarito) {
+      border-color: var(--azul-claro);
+    }
+  }
+  .exercicio :global(.resposta > summary.botao-gabarito::before) {
+    display: none;
+  }
+  .exercicio :global(.resposta > summary.botao-gabarito:hover) {
+    background: var(--azul-fundo);
+  }
+  .exercicio :global(.botao-gabarito__seta) {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 160ms ease;
+  }
+  .exercicio :global(.resposta[open] .botao-gabarito__seta) {
+    transform: rotate(45deg);
+  }
+  .exercicio :global(.exercicio__gabarito) {
+    margin-top: 0.85rem;
+  }
+  .exercicio :global(.exercicio__gabarito-titulo) {
+    margin: 0 0 0.4rem !important;
+    color: var(--verde-rotulo);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .exercicios__conta::after,
+    .exercicio :global(.botao-gabarito__seta) {
+      transition: none;
+    }
   }
   @media (max-width: 30rem) {
-    .exercicios__conta {
-      font-size: 0;
+    .exercicios__resumo {
+      grid-template-columns: 1.75rem 1fr auto;
     }
   }
 </style>
