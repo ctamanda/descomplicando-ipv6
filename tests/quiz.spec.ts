@@ -94,12 +94,14 @@ test.describe('Quiz', () => {
     await expect(page.locator('[data-cronometro]')).toHaveAttribute('data-faixa', 'amarelo');
     await page.clock.runFor(16_000);
     await expect(page.locator('[data-cronometro]')).toHaveAttribute('data-faixa', 'vermelho');
-    await page.clock.runFor(5_000);
-    await expect(page.locator('[data-feedback]')).toContainText('Tempo esgotado');
-    await page.clock.runFor(2_000);
+    // o tempo esgota: conta como erro (tempo esgotado) e avança sozinho
+    await page.clock.runFor(7_000);
     await expect(page.locator('[data-contador]')).toHaveText('Questão 2 de 10');
+    await expect(page.locator('.quiz__passo').first()).toHaveClass(/quiz__passo--tempo/);
     for (let i = 2; i <= 10; i++) {
+      await expect(page.locator('[data-contador]')).toHaveText(`Questão ${i} de 10`);
       await page.locator('.alternativa:not([disabled])').first().click();
+      await expect(page.locator('[data-feedback]')).toContainText(/Certa!|Errada/);
       await page.clock.runFor(700);
     }
     const resultado = page.locator('[data-tela="resultado"]');
