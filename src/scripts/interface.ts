@@ -38,6 +38,8 @@ export function iniciarGaveta() {
   const gaveta = document.querySelector<HTMLDialogElement>('[data-gaveta]');
 
   document.querySelectorAll<HTMLElement>('[data-abrir-gaveta]').forEach((botao) => {
+    if (botao.dataset.pronto) return;
+    botao.dataset.pronto = 'true';
     botao.addEventListener('click', (e) => {
       e.preventDefault(); // sem JS, o botão do cabeçalho é um link para a capa do manual
       if (usaLateral()) return definirLateral(!lateralRecolhida());

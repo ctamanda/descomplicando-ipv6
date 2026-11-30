@@ -9,24 +9,22 @@
 
 .leitura__principal {
   min-width: 0;
-  container: principal / inline-size;
-  /* a capa aberta e a folha virando não podem criar rolagem horizontal */
+  /* a folha virando não pode criar rolagem horizontal */
   overflow-x: clip;
 }
 
-/* Modo livro: a área de leitura ocupa exatamente a tela abaixo do cabeçalho */
-@media screen and (min-height: 30rem) {
+/* Modo livro: a área de leitura ocupa exatamente a altura visível abaixo do
+   cabeçalho. --altura-leitura vem de visualViewport (scripts/livro.ts); antes
+   do script, 100dvh. */
+@media screen {
   .js .leitura {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
-    height: calc(100dvh - var(--cabecalho));
+    height: var(--altura-leitura, calc(var(--vh, 100dvh) - var(--cabecalho)));
   }
-}
 
-/* No celular, a leitura é como num app de livros: a tela fica parada e só as
-   páginas mudam (deslizando para os lados). Sem rolagem do site nem rodapé por
-   baixo da barra de páginas; os links do rodapé estão no menu ☰. */
-@media screen and (min-height: 30rem) and (max-width: 47.99rem) {
+  /* A tela fica parada e só as páginas mudam: sem rolagem do site nem rodapé
+     por baixo da barra de páginas (os links do rodapé estão no menu). */
   html.js:has(.leitura),
   html.js:has(.leitura) body {
     height: 100%;
@@ -155,7 +153,11 @@
   -webkit-backface-visibility: hidden;
 }
 /* Verso da capa (o lado de dentro), visível depois que ela passa de 90° */
+/* Na página inicial a capa só entreabre (hover): o verso não aparece. A abertura
+   completa acontece na página do livro (scripts/capa.ts). Sem depender de
+   backface-visibility, que o Safari ignora neste contexto 3D. */
 .capa__verso {
+  display: none;
   position: absolute;
   inset: 0;
   border-radius: 8px 3px 3px 8px;

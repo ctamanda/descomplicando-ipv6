@@ -50,15 +50,29 @@ const tituloCompleto = `${titulo} · Descomplicando o IPv6`;
       // Antes de pintar: modo livro (classe js), tema e lateral recolhida.
       // Cada navegação troca os atributos do <html>: aplica no documento novo antes
       // da troca, senão a página entra sem o modo livro e é diagramada duas vezes.
+      // Altura visível de verdade (--vh): visualViewport desconta a barra do Safari.
+      // Capa aberta pela página inicial: o livro espera a animação (scripts/capa.ts).
       (function () {
+        function alturaVisivel(raiz) {
+          var v = window.visualViewport;
+          if (v && v.scale > 1.05) return;
+          raiz.style.setProperty('--vh', Math.floor(v ? v.height : window.innerHeight) + 'px');
+        }
         function aplicar(raiz) {
           raiz.classList.add('js');
+          alturaVisivel(raiz);
           try {
             var tema = localStorage.getItem('ipv6:tema');
             if (tema === 'claro' || tema === 'escuro') raiz.dataset.theme = tema;
             if (localStorage.getItem('ipv6:lateral') === 'recolhida') raiz.dataset.lateral = 'recolhida';
+            if (sessionStorage.getItem('ipv6:abrir-capa')) raiz.dataset.abrindoCapa = '';
           } catch (e) {}
         }
+        function atualizar() {
+          alturaVisivel(document.documentElement);
+        }
+        window.addEventListener('resize', atualizar, { passive: true });
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', atualizar, { passive: true });
         aplicar(document.documentElement);
         document.addEventListener('astro:before-swap', function (e) {
           aplicar(e.newDocument.documentElement);

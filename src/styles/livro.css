@@ -1,10 +1,12 @@
 /*
  * Leitor em formato de livro.
  *
- * Sem JavaScript (ou em telas muito baixas), a seção é uma página comum com rolagem.
- * Com JavaScript, o texto é diagramado em colunas CSS da largura de uma página:
- * uma coluna no celular, duas (livro aberto) em telas largas. O script só move
- * a rolagem horizontal de uma página (ou par de páginas) por vez.
+ * Sem JavaScript, cada página do livro é uma página comum com rolagem.
+ * Com JavaScript (classe .js no <html>), a área de leitura ocupa exatamente a
+ * altura visível abaixo do cabeçalho (--altura-leitura, medida em livro.ts) e:
+ *  - modo paginado: o conteúdo é dividido em páginas (.pagina) numa faixa que
+ *    desliza para os lados; duas páginas lado a lado no computador, uma no celular;
+ *  - modo rolagem (Quiz, Exercícios): a área do livro rola na vertical.
  */
 
 .mesa {
@@ -12,7 +14,6 @@
 }
 
 .livro {
-  --colunas: 1;
   --margem: clamp(1.25rem, 5vw, 3rem);
   --margem-topo: clamp(1.5rem, 4vh, 2.75rem);
   --margem-base: clamp(2.25rem, 6vh, 3.5rem);
@@ -36,7 +37,6 @@
   margin-top: 2.5rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--linha);
-  break-inside: avoid;
 }
 
 .botao-lida {
@@ -71,8 +71,9 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / 100% no-repeat;
 }
+/* Até o script pintar o estado, o botão guarda o lugar (sem mudar a paginação) */
 .botao-lida:not(.pronto) {
-  display: none;
+  visibility: hidden;
 }
 
 .vizinhos {
@@ -111,8 +112,10 @@
   }
 }
 
-/* ---------- Modo livro (JavaScript ativo e altura suficiente) ---------- */
-@media screen and (min-height: 30rem) {
+/* ======================================================================
+   Modo livro (JavaScript ativo)
+   ====================================================================== */
+@media screen {
   .js .leitura__principal {
     display: flex;
     flex-direction: column;
@@ -123,46 +126,84 @@
   .js .mesa {
     flex: 1;
     min-height: 0;
-    padding-bottom: clamp(0.75rem, 2.5vh, 1.5rem);
+    display: flex;
+    justify-content: center;
+    padding: clamp(0.6rem, 2.2vh, 1.5rem) clamp(0.5rem, 3vw, 2rem) clamp(0.5rem, 1.5vh, 1rem);
   }
 
   .js .livro {
+    flex: 0 1 auto;
+    width: 100%;
     height: 100%;
-    width: calc(var(--colunas) * (var(--texto-w) + 2 * var(--margem)));
-    max-width: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    --margem-topo: clamp(2.2rem, 5.5vh, 3.4rem);
+    /* sombra funda de objeto sobre a mesa + bordas das folhas embaixo */
+    box-shadow:
+      0 1px 2px rgb(18 60 107 / 0.1),
+      0 3px 0 -1px var(--pagina),
+      0 4px 0 -1px var(--linha),
+      0 6px 0 -2px var(--pagina),
+      0 7px 0 -2px var(--linha),
+      0 26px 50px -18px rgb(18 60 107 / 0.35),
+      0 50px 90px -40px rgb(18 60 107 / 0.3);
+  }
+  /* Enquanto a capa abre (capa.ts), o livro espera por baixo dela */
+  html[data-abrindo-capa] .livro {
+    visibility: hidden;
   }
 
   .js .livro__texto {
-    height: 100%;
-    /* A largura mínima (1px) não muda nada no cálculo, mas é necessária: o Safari
-       ignora `columns: 1` com largura automática e não pagina (cortava o texto). */
-    columns: var(--colunas) 1px;
-    column-gap: calc(2 * var(--margem));
-    column-fill: auto;
-    overflow: hidden;
-    orphans: 2;
-    widows: 2;
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
   }
 
-  .js .livro__texto :is(h1, h2, h3, .chapeu) {
-    break-after: avoid;
+  /* ---------- Paginado ---------- */
+  .js .livro[data-modo='paginado'] .livro__texto {
+    overflow: hidden;
+    /* o dedo na página vira a folha (e amplia, se quiser); não arrasta o site */
+    touch-action: pinch-zoom;
   }
-  /* Caixas inteiras numa página só (como num livro impresso); se forem maiores
-     que a página, o navegador parte mesmo assim. */
-  .js .livro__texto :is(.tabela, li, .resposta > summary, .fim-secao, .bloco, .exercicio, .res__errada, .termo, .alternativa) {
-    break-inside: avoid;
+  /* Até paginar, o fluxo corrido não aparece (evita um piscar de texto) */
+  .js .livro[data-modo='paginado']:not([data-pronto]) .livro__texto {
+    visibility: hidden;
+  }
+  .livro__faixa {
+    display: flex;
+    align-items: flex-start;
+    height: 100%;
+    will-change: transform;
+  }
+  .pagina {
+    flex: 0 0 auto;
+    display: flow-root;
+    overflow: hidden;
+    contain: layout paint style;
+  }
+  /* No alto de cada página, o espaço de cima dos títulos e caixas não conta */
+  .pagina > :first-child,
+  .pagina > :first-child > :first-child,
+  .pagina > :first-child > :first-child > :first-child,
+  .pagina [data-cont] {
+    margin-top: 0 !important;
+  }
+  /* Item de lista que continua da página anterior: sem marcador repetido */
+  .pagina li[data-cont] {
+    list-style-type: none;
+  }
+  .pagina [data-cont] {
+    text-indent: 0 !important;
   }
   .js .livro__texto .tabela {
-    max-height: 100%;
+    touch-action: pan-x pinch-zoom;
   }
 
-  /* Força um número par de colunas no livro aberto (ver livro.ts) */
-  .js .livro__preenchimento {
-    break-before: column;
-    height: 1px;
-  }
-
-  .js .livro__num {
+  /* Número da página e cabeçalho corrente, nas margens da folha */
+  .js .livro[data-modo='paginado'] .livro__num {
     display: block;
     position: absolute;
     bottom: calc(var(--margem-base) / 2 - 0.6em);
@@ -177,402 +218,10 @@
     right: var(--margem);
   }
   .js .livro[data-colunas='1'] .livro__num--esq {
-    display: none;
-  }
-
-  .js .controles {
-    display: grid;
-    grid-template-columns: auto auto 1fr auto;
-    align-items: center;
-    gap: 0.75rem 1rem;
-    min-height: 3.5rem;
-    padding: 0.4rem clamp(0.75rem, 3vw, 2rem);
-    background: var(--fundo);
-    border-top: 1px solid var(--linha);
-    position: relative;
-    z-index: 5;
-  }
-}
-
-/* Livro aberto em duas páginas quando a coluna do livro é larga o bastante
-   (a largura desconta a lateral do sumário, por isso é consulta de contêiner) */
-@media screen and (min-height: 30rem) {
-  @container principal (min-width: 68rem) {
-    .js .livro {
-      --colunas: 2;
-      --margem: 2.5rem;
-      font-size: 1.0625rem;
-    }
-    /* Lombada: um vinco fino e nítido entre as páginas, por baixo da folha que vira */
-    .js .livro::after {
-      content: '';
-      position: absolute;
-      z-index: 2;
-      top: 0;
-      bottom: 0;
-      left: 50%;
-      width: 1px;
-      background: var(--linha);
-      pointer-events: none;
-    }
-  }
-}
-
-/* Bordas das folhas empilhadas: a espessura mostra quanto do manual já ficou para trás */
-.livro__pilha {
-  display: none;
-}
-@media screen and (min-height: 30rem) {
-  .js .livro__pilha {
-    display: block;
-    position: absolute;
-    top: 3px;
-    bottom: 3px;
-    background: repeating-linear-gradient(90deg, var(--linha) 0 1px, var(--pagina) 1px 2px);
-  }
-  .js .livro__pilha--esq {
-    right: 100%;
-    width: var(--pilha-esq, 0px);
-    border-radius: 3px 0 0 3px;
-  }
-  .js .livro__pilha--dir {
-    left: 100%;
-    width: var(--pilha-dir, 0px);
-    border-radius: 0 3px 3px 0;
-  }
-}
-
-/* ---------- Folha virando (folhear.ts) ---------- */
-.livro__viradas {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  perspective: 4200px;
-}
-.livro[data-colunas='1'] .livro__viradas {
-  perspective: 2200px;
-}
-
-.virada__face {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: var(--pagina);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  /* Cada face é um papel fechado: o z-index do texto copiado não pode vazar
-     por cima da folha que vira (era o que embaralhava as palavras). */
-  isolation: isolate;
-}
-.virada__face--esq {
-  border-radius: 6px 0 0 6px;
-  box-shadow: inset -1px 0 0 var(--linha);
-}
-.virada__face--dir {
-  border-radius: 0 6px 6px 0;
-  box-shadow: inset 1px 0 0 var(--linha);
-}
-
-.virada__fixa {
-  inset: 0 auto 0 0;
-  width: 50%;
-}
-.virada__fixa.virada__face--dir {
-  left: 50%;
-}
-
-.virada__folha {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 50%;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-.virada__folha--dir {
-  left: 50%;
-  transform-origin: left center;
-}
-.virada__folha--esq {
-  left: 0;
-  transform-origin: right center;
-}
-.virada__folha--unica {
-  left: 0;
-  width: 100%;
-  transform-origin: left center;
-}
-.virada__folha--unica .virada__face {
-  border-radius: 6px;
-  box-shadow: none;
-}
-.virada__verso {
-  transform: rotateY(180deg);
-}
-
-.livro__copia {
-  position: absolute;
-  margin: 0;
-  overflow: visible !important;
-}
-
-.virada__sombra {
-  position: absolute;
-  inset: 0;
-  background: #0b1a2c;
-  opacity: 0;
-}
-
-.controles__status {
-  margin: 0;
-  color: var(--texto-2);
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.controles__status strong {
-  color: var(--titulo);
-}
-
-.controles__regua {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  min-width: 0;
-  height: 2rem;
-  margin: 0;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-  cursor: pointer;
-  pointer-events: auto;
-  touch-action: none;
-}
-.controles__regua::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background:
-    repeating-linear-gradient(
-      to right,
-      transparent 0 calc(100% / var(--paginas, 1) - 1px),
-      rgb(18 60 107 / 0.25) calc(100% / var(--paginas, 1) - 1px) calc(100% / var(--paginas, 1))
-    ),
-    linear-gradient(to right, var(--azul) var(--progresso, 0%), var(--linha) var(--progresso, 0%));
-}
-.controles__regua::-moz-range-track {
-  height: 4px;
-  border-radius: 999px;
-  background:
-    repeating-linear-gradient(
-      to right,
-      transparent 0 calc(100% / var(--paginas, 1) - 1px),
-      rgb(18 60 107 / 0.25) calc(100% / var(--paginas, 1) - 1px) calc(100% / var(--paginas, 1))
-    ),
-    linear-gradient(to right, var(--azul) var(--progresso, 0%), var(--linha) var(--progresso, 0%));
-}
-.controles__regua::-moz-range-progress {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--azul);
-}
-.controles__regua::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border: 2px solid var(--pagina);
-  border-radius: 50%;
-  background: var(--azul);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
-  transition: transform 150ms ease;
-}
-.controles__regua::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--pagina);
-  border-radius: 50%;
-  background: var(--azul);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
-  transition: transform 150ms ease;
-}
-.controles__regua:hover::-webkit-slider-thumb,
-.controles__regua--arrastando::-webkit-slider-thumb,
-.controles__regua:hover::-moz-range-thumb,
-.controles__regua--arrastando::-moz-range-thumb {
-  transform: scale(1.2);
-}
-.controles__regua:focus-visible {
-  outline: 3px solid var(--foco);
-  outline-offset: 3px;
-  border-radius: 999px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .controles__regua::-webkit-slider-thumb,
-  .controles__regua::-moz-range-thumb {
-    transition: none;
-  }
-}
-.controles__balao {
-  position: absolute;
-  bottom: calc(100% - 0.1rem);
-  transform: translateX(-50%);
-  padding: 0.3rem 0.55rem;
-  border: 1px solid var(--linha);
-  border-radius: 6px;
-  background: var(--pagina);
-  color: var(--titulo);
-  box-shadow: 0 0.35rem 1rem rgb(0 0 0 / 0.15);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.controles__setas {
-  display: flex;
-  gap: 0.35rem;
-}
-.controles__setas .botao-icone {
-  border: 1px solid var(--linha);
-  border-radius: 50%;
-}
-
-/* Botão Sumário na barra de baixo: só quando não há lateral fixa (celular, tablet) */
-.controles__sumario {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  height: 2.5rem;
-  padding: 0 0.9rem 0 0.7rem;
-  border: 1px solid var(--linha);
-  border-radius: 999px;
-  background: var(--pagina);
-  color: var(--titulo);
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.controles__sumario svg {
-  width: 1.15rem;
-  height: 1.15rem;
-}
-@media (min-width: 64rem) {
-  .controles__sumario {
-    display: none;
-  }
-  .js .controles {
-    grid-template-columns: auto 1fr auto;
-  }
-}
-
-@media (max-width: 36rem) {
-  .js .controles {
-    grid-template-columns: auto 1fr auto;
-  }
-  .controles__status {
-    text-align: center;
-  }
-  .controles__regua {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-}
-/* Celular estreito (iPhone SE): o Sumário vira só o ícone para as setas caberem */
-@media (max-width: 24rem) {
-  .js .controles {
-    gap: 0.75rem 0.5rem;
-  }
-  .controles__sumario {
-    width: 2.5rem;
-    padding: 0;
-    justify-content: center;
-  }
-  .controles__sumario span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-@media print {
-  .controles,
-  .livro__num,
-  .cabecalho,
-  .rodape {
     display: none !important;
   }
-  .livro {
-    box-shadow: none;
-    max-width: none;
-    padding: 0;
-  }
-}
 
-/* ---------- Abertura de parte ---------- */
-.abertura {
-  margin-bottom: 2rem;
-  break-inside: avoid;
-}
-.abertura__numero {
-  margin: 0 0 0.25rem;
-  color: var(--azul-claro);
-  font-family: var(--fonte-titulo);
-  font-weight: 600;
-  font-size: clamp(4.5rem, 3rem + 6vw, 7rem);
-  line-height: 0.9;
-}
-.titulo-parte {
-  margin: 0;
-  color: var(--titulo);
-  font-family: var(--fonte-titulo);
-  font-weight: 600;
-  font-size: clamp(2.1rem, 1.4rem + 2.6vw, 3rem);
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-}
-.abertura__subtitulo {
-  margin: 2rem 0 0.75rem !important;
-  color: var(--texto-2) !important;
-  font-family: var(--fonte-texto) !important;
-  font-size: 0.75rem !important;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.abertura__secoes {
-  break-before: auto;
-}
-
-
-/* ======================================================================
-   Livro físico: volume, lombada curva, bordas das folhas, cabeçalho
-   corrente, cantos para virar e abas coloridas na borda.
-   ====================================================================== */
-
-@media screen and (min-height: 30rem) {
-  .js .livro {
-    --margem-topo: clamp(2.4rem, 5.5vh, 3.4rem);
-    /* sombra funda de objeto sobre a mesa + bordas das folhas embaixo */
-    box-shadow:
-      0 1px 2px rgb(18 60 107 / 0.1),
-      0 3px 0 -1px var(--pagina),
-      0 4px 0 -1px var(--linha),
-      0 6px 0 -2px var(--pagina),
-      0 7px 0 -2px var(--linha),
-      0 26px 50px -18px rgb(18 60 107 / 0.35),
-      0 50px 90px -40px rgb(18 60 107 / 0.3);
-  }
-  .js .livro__texto {
-    position: relative;
-    z-index: 1;
-  }
-
-  /* Cabeçalho corrente, como no alto das páginas de um livro impresso */
-  .js .livro__cabeca {
+  .js .livro[data-modo='paginado'] .livro__cabeca {
     position: absolute;
     top: calc(var(--margem-topo) / 2 - 0.45em);
     max-width: calc(50% - 2 * var(--margem));
@@ -597,14 +246,188 @@
   .js .livro[data-colunas='1'] .livro__cabeca--dir {
     max-width: calc(100% - 2 * var(--margem));
   }
+  /* Na primeira página não há cabeçalho corrente: o título já está ali embaixo */
+  .livro--abertura .livro__cabeca--esq,
+  .livro--abertura[data-colunas='1'] .livro__cabeca--dir {
+    display: none !important;
+  }
 
-  /* Cantos da página: passar o mouse levanta a pontinha da folha */
+  /* ---------- Rolagem (Quiz e Exercícios) ---------- */
+  .js .livro[data-modo='rolagem'] {
+    --margem-topo: 0px;
+    --margem-base: 0px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .js .livro[data-modo='rolagem'] .livro__texto {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    border-radius: inherit;
+  }
+  .js .livro[data-modo='rolagem'] :is(.livro__cabeca, .livro__num, .livro__canto) {
+    display: none !important;
+  }
+
+  /* ---------- Barra inferior ---------- */
+  .js .controles {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    min-height: 3.25rem;
+    padding: 0.4rem clamp(0.75rem, 3vw, 2rem) calc(0.4rem + env(safe-area-inset-bottom));
+    position: relative;
+    z-index: 5;
+  }
+  .js .controles:has(.controles__regua[hidden]) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+/* Celular e tablet: uma página por vez, barra inferior numa linha só, sem régua */
+@media screen and (max-width: 63.99rem) {
+  .js .controles {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.5rem 0.6rem;
+    background: var(--fundo);
+    border-top: 1px solid var(--linha);
+  }
+  .controles__regua {
+    display: none !important;
+  }
+  .controles__status {
+    text-align: center;
+  }
+}
+
+/* Computador: duas páginas lado a lado, centralizadas, sobre a mesa */
+@media screen and (min-width: 64rem) {
+  .js .mesa {
+    /* espaço igual dos dois lados (as abas ficam à direita): o livro fica no centro */
+    padding-left: calc(2.75rem + 14px);
+    padding-right: calc(2.75rem + 14px);
+  }
+  .js .livro {
+    --margem: 2.5rem;
+    max-width: calc(2 * (var(--texto-w) + 2 * var(--margem)));
+    font-size: 1.0625rem;
+  }
+  /* Lombada: um vinco fino entre as duas páginas */
+  .js .livro[data-colunas='2']::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--linha);
+    pointer-events: none;
+  }
+  .js .controles {
+    min-height: 3rem;
+    padding-top: 0;
+  }
+}
+
+/* Tablet: uma página, com as abas na borda */
+@media screen and (min-width: 48rem) and (max-width: 63.99rem) {
+  .js .mesa {
+    padding-left: calc(2.75rem + 14px);
+    padding-right: calc(2.75rem + 14px);
+  }
+}
+
+/* Celular: a folha ocupa a largura toda, com 16 px de margem para o texto */
+@media screen and (max-width: 47.99rem) {
+  .js .mesa {
+    padding: 0.4rem 0 0.4rem;
+  }
+  .js .livro {
+    --margem: 16px;
+    --margem-topo: 2.1rem;
+    --margem-base: 1.9rem;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: 0 1px 2px rgb(18 60 107 / 0.08);
+  }
+  .js .livro__pilha {
+    display: none !important;
+  }
+  .js .controles {
+    padding: 0.35rem 0.6rem calc(0.35rem + env(safe-area-inset-bottom));
+  }
+  .controles__sumario,
+  .controles__setas .botao-icone {
+    height: 2.5rem;
+  }
+  .controles__setas .botao-icone {
+    width: 2.5rem;
+  }
+}
+/* Celular: o indicador fica curto (o nome da seção está no alto da página) */
+@media screen and (max-width: 30rem) {
+  .controles__parte,
+  .controles__prefixo {
+    display: none;
+  }
+}
+/* Celular muito estreito (iPhone SE): o Sumário vira só o ícone */
+@media screen and (max-width: 22rem) {
+  .controles__sumario {
+    width: 2.5rem;
+    padding: 0 !important;
+    justify-content: center;
+  }
+  .controles__sumario span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Bordas das folhas empilhadas: quanto do manual já ficou para trás ---------- */
+.livro__pilha {
+  display: none;
+}
+@media screen {
+  .js .livro__pilha {
+    display: block;
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    background: repeating-linear-gradient(90deg, var(--linha) 0 1px, var(--pagina) 1px 2px);
+  }
+  .js .livro__pilha--esq {
+    right: 100%;
+    width: var(--pilha-esq, 0px);
+    border-radius: 3px 0 0 3px;
+  }
+  .js .livro__pilha--dir {
+    left: 100%;
+    width: var(--pilha-dir, 0px);
+    border-radius: 0 3px 3px 0;
+  }
+}
+
+/* ---------- Cantos da página: passar o mouse levanta a pontinha da folha ---------- */
+.livro__canto {
+  display: none;
+}
+@media screen and (hover: hover) {
   .js .livro__canto {
+    display: block;
     position: absolute;
     bottom: 0;
     z-index: 5;
     width: 3.75rem;
-    height: 3.75rem;
+    /* só na margem de baixo da folha: nunca cobre a última linha do texto */
+    height: var(--margem-base);
     padding: 0;
     border: 0;
     background: transparent;
@@ -630,13 +453,13 @@
   }
   .js .livro__canto--prox::after {
     right: 0;
-    background: linear-gradient(135deg, #f4f7fa 0 48%, #d5dee8 50%, var(--mesa) 51%);
+    background: linear-gradient(135deg, var(--pagina) 0 48%, var(--linha) 50%, var(--mesa) 51%);
     box-shadow: -3px -3px 6px rgb(18 60 107 / 0.12);
     border-top-left-radius: 4px;
   }
   .js .livro__canto--ant::after {
     left: 0;
-    background: linear-gradient(225deg, #f4f7fa 0 48%, #d5dee8 50%, var(--mesa) 51%);
+    background: linear-gradient(225deg, var(--pagina) 0 48%, var(--linha) 50%, var(--mesa) 51%);
     box-shadow: 3px -3px 6px rgb(18 60 107 / 0.12);
     border-top-right-radius: 4px;
   }
@@ -644,36 +467,261 @@
     width: 2.4rem;
     height: 2.4rem;
   }
-  @media (hover: none) {
-    .js .livro__canto {
-      display: none;
-    }
-  }
-
-  /* No computador, a barra de páginas fica leve, sobre a mesa */
-  @media (min-width: 64rem) {
-    .js .controles {
-      background: transparent;
-      border-top: 0;
-      min-height: 3rem;
-      padding-top: 0;
-    }
-  }
 }
 
-/* Uma página só: a folha fixa (papel por baixo da virada) ocupa tudo */
-.livro[data-colunas='1'] .virada__fixa {
+/* ---------- Folha virando (folhear.ts) ---------- */
+.livro__viradas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  perspective: 4200px;
+}
+.livro[data-colunas='1'] .livro__viradas {
+  perspective: 2200px;
+}
+.virada__face {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
+  overflow: hidden;
+  background: var(--pagina);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  isolation: isolate;
+}
+.livro__viradas > .virada__face--esq {
+  width: 50%;
+  border-radius: 6px 0 0 6px;
+}
+.livro__viradas > .virada__face--dir {
+  left: 50%;
+  width: 50%;
+  border-radius: 0 6px 6px 0;
+}
+.virada__folha {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.virada__folha--dir {
+  left: 50%;
+  transform-origin: left center;
+}
+.virada__folha--esq {
+  left: 0;
+  transform-origin: right center;
+}
+.virada__folha--inteira {
+  left: 0;
+  width: 100%;
+  transform-origin: left center;
+}
+.virada__folha--dir .virada__face {
+  box-shadow: inset 1px 0 0 var(--linha);
+}
+.virada__folha--esq .virada__face {
+  box-shadow: inset -1px 0 0 var(--linha);
+}
+.virada__verso {
+  transform: rotateY(180deg);
+}
+.virada__copia {
+  position: absolute;
+  margin: 0;
+}
+.virada__sombra {
+  position: absolute;
+  inset: 0;
+  background: #0b1a2c;
+  opacity: 0;
 }
 
-/* ---------- Abas coloridas na borda direita ---------- */
-.abas {
-  display: none;
+/* ---------- Capa voando até o livro aberto (capa.ts) ---------- */
+.capa-voo {
+  position: fixed;
+  z-index: 30;
+  perspective: 2400px;
+  pointer-events: none;
 }
-@media screen and (min-height: 30rem) and (min-width: 48rem) {
-  .js .mesa {
-    padding-right: calc(2.75rem + 14px);
+.capa-voo__miolo {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px 8px 8px 3px;
+  background: var(--pagina);
+  box-shadow: var(--sombra-livro);
+}
+.capa-voo__capa {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+}
+.capa-voo__frente,
+.capa-voo__verso {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px 8px 8px 3px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.capa-voo__frente {
+  display: block;
+  object-fit: cover;
+  box-shadow: var(--sombra-livro);
+}
+.capa-voo__verso {
+  border-radius: 8px 3px 3px 8px;
+  background: var(--pagina);
+  box-shadow: inset -14px 0 22px -14px rgb(18 60 107 / 0.25);
+  transform: rotateY(180deg);
+}
+
+/* ---------- Barra inferior: indicador, régua e setas ---------- */
+.controles__status {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-2);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.controles__status strong {
+  color: var(--titulo);
+}
+
+/* Régua de páginas (só no computador): trilha fina, ponto de 14 px, parte lida mais escura */
+.controles__regua {
+  --regua-cor: var(--azul);
+  --regua-trilha: var(--linha);
+  width: 100%;
+  min-width: 0;
+  height: 1.5rem;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+:root[data-theme='escuro'] .controles__regua {
+  --regua-cor: var(--azul-claro);
+  --regua-trilha: #2f557f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='claro']) .controles__regua {
+    --regua-cor: var(--azul-claro);
+    --regua-trilha: #2f557f;
   }
+}
+.controles__regua::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--regua-cor) var(--progresso, 0%), var(--regua-trilha) var(--progresso, 0%));
+}
+.controles__regua::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--regua-trilha);
+}
+.controles__regua::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--regua-cor);
+}
+.controles__regua::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--regua-cor);
+  box-shadow: 0 0 0 3px var(--mesa);
+  transition: transform 120ms ease;
+}
+.controles__regua::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--regua-cor);
+  box-shadow: 0 0 0 3px var(--mesa);
+  transition: transform 120ms ease;
+}
+.controles__regua:hover::-webkit-slider-thumb,
+.controles__regua:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+.controles__regua:hover::-moz-range-thumb,
+.controles__regua:active::-moz-range-thumb {
+  transform: scale(1.2);
+}
+.controles__regua:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .controles__regua::-webkit-slider-thumb {
+    transition: none;
+  }
+  .controles__regua::-moz-range-thumb {
+    transition: none;
+  }
+}
+
+.controles__setas {
+  display: flex;
+  gap: 0.35rem;
+}
+.controles__setas .botao-icone {
+  border: 1px solid var(--linha);
+  border-radius: 50%;
+  background: var(--pagina);
+}
+.controles__sumario {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  padding: 0 0.9rem 0 0.7rem;
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  background: var(--pagina);
+  color: var(--titulo);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.controles__sumario svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+@media print {
+  .controles,
+  .livro__num,
+  .cabecalho,
+  .rodape {
+    display: none !important;
+  }
+  .livro {
+    box-shadow: none;
+    max-width: none;
+    padding: 0;
+  }
+}
+
+@media screen and (min-width: 48rem) {
   .js .abas {
     position: absolute;
     top: 2.25rem;
@@ -683,6 +731,47 @@
     flex-direction: column;
     gap: 0.3rem;
   }
+}
+
+/* ---------- Abertura de parte ---------- */
+.abertura {
+  margin-bottom: 2rem;
+
+}
+.abertura__numero {
+  margin: 0 0 0.25rem;
+  color: var(--numero-decorativo);
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: clamp(4.5rem, 3rem + 6vw, 7rem);
+  line-height: 0.9;
+}
+.titulo-parte {
+  margin: 0;
+  color: var(--titulo);
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: clamp(2.1rem, 1.4rem + 2.6vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.abertura__subtitulo {
+  margin: 2rem 0 0.75rem !important;
+  color: var(--texto-2) !important;
+  font-family: var(--fonte-texto) !important;
+  font-size: 0.75rem !important;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.abertura__secoes {
+
+}
+
+
+/* ---------- Abas coloridas na borda direita ---------- */
+.abas {
+  display: none;
 }
 .aba {
   position: relative;
@@ -783,73 +872,3 @@
   }
 }
 
-/* Na página de abertura (primeira do capítulo) não há cabeçalho corrente,
-   como num livro impresso: o título já está ali embaixo. */
-.livro--abertura .livro__cabeca--esq,
-.livro--abertura[data-colunas='1'] .livro__cabeca--dir {
-  display: none !important;
-}
-
-/* Camada da virada: montada com antecedência, invisível até ser usada */
-.livro__viradas.ocioso,
-.livro__viradas .oculta {
-  visibility: hidden;
-}
-.livro__copia {
-  contain: layout style;
-}
-
-/* ---------- Celular: leitura em tela cheia, como num app de livros ---------- */
-@media screen and (min-height: 30rem) and (max-width: 36rem) {
-  /* Pouca mesa em volta: a folha ocupa quase a tela toda */
-  .js .mesa {
-    padding: 0.5rem 0.5rem 0.6rem;
-  }
-  .js .livro {
-    --margem: 1.25rem;
-    --margem-topo: 2.4rem;
-    --margem-base: 2.1rem;
-    border-radius: 4px;
-    /* o dedo na página só vira a folha (e amplia, se quiser); não arrasta o site */
-    touch-action: pan-x pinch-zoom;
-  }
-  .js .livro__pilha {
-    display: none;
-  }
-  /* Página pequena: caixas grandes continuam na página seguinte em vez de pular
-     inteiras e deixar meia página em branco */
-  .js .livro .livro__texto :is(.bloco, .exercicio, .fim-secao, .res__errada) {
-    break-inside: auto;
-  }
-
-  /* Barra de páginas do celular: régua fina de progresso em cima e, embaixo,
-     Sumário, "pág. 5 de 10" e as setas, sempre cabendo na largura da tela */
-  .js .controles {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.35rem 0.6rem;
-    min-height: 0;
-    padding: 0.45rem 0.75rem calc(0.45rem + env(safe-area-inset-bottom));
-  }
-  .controles__status {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 0.85rem;
-  }
-  /* o nome da seção já está no alto da página */
-  .controles__status strong,
-  .controles__sep {
-    display: none;
-  }
-  .controles__regua {
-    grid-row: 1;
-    grid-column: 1 / -1;
-    height: 1.25rem;
-  }
-  .controles__sumario,
-  .controles__setas .botao-icone {
-    height: 2.4rem;
-  }
-  .controles__setas .botao-icone {
-    width: 2.4rem;
-  }
-}
