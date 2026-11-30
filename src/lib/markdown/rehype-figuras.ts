@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 type Node = {
@@ -58,6 +59,31 @@ function normalizarImagem(src: string, opcoes: Opcoes) {
   return `${opcoes.baseImagem ?? ''}${caminhoFinal}`;
 }
 
+/**
+ * Largura e altura reais da figura (do SVG em public/imagens). Com as medidas
+ * certas no HTML, o navegador reserva o espaço exato antes de a imagem
+ * carregar, e a paginação do leitor não muda depois.
+ */
+const medidas = new Map<string, { width: number; height: number }>();
+function medidasDe(src: string) {
+  const nome = path.posix.basename(src.replace(/^\.?\//, ''));
+  if (medidas.has(nome)) return medidas.get(nome)!;
+  let resultado = { width: 1000, height: 520 };
+  try {
+    const svg = readFileSync(path.resolve('public/imagens', nome), 'utf-8');
+    const caixa = svg.match(/viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/);
+    const w = svg.match(/<svg[^>]*\swidth="([\d.]+)"/);
+    const h = svg.match(/<svg[^>]*\sheight="([\d.]+)"/);
+    const largura = Number(w?.[1] ?? caixa?.[1]);
+    const altura = Number(h?.[1] ?? caixa?.[2]);
+    if (largura > 0 && altura > 0) resultado = { width: Math.round(largura), height: Math.round(altura) };
+  } catch {
+    /* imagem que não é SVG local: fica a proporção padrão */
+  }
+  medidas.set(nome, resultado);
+  return resultado;
+}
+
 export default function rehypeFiguras(opcoes: Opcoes = {}) {
   return (raiz: Node) => {
     const filhos = raiz.children ?? [];
@@ -79,8 +105,7 @@ export default function rehypeFiguras(opcoes: Opcoes = {}) {
       imagem.properties = {
         ...imagem.properties,
         src: srcFinal,
-        width: 1000,
-        height: 520,
+        ...medidasDe(src),
         loading: 'lazy',
         decoding: 'async',
       };
