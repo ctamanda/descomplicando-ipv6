@@ -4,7 +4,7 @@ type Questao = {
   id: string; parte: number; parteTitulo: string; nivel: string; secao: string; secaoTitulo: string; href: string;
   enunciado: string; alternativas: string[]; correta: number; explicacao: string;
 };
-type Dados = { questoes: Questao[]; urlQuiz: string; urlManual: string };
+type Dados = { questoes: Questao[]; urlQuiz: string };
 type Dificuldade = 'facil' | 'medio' | 'dificil';
 type Rodada = { questao: Questao; ordem: number[]; escolhida: number | null; tempoMs: number };
 const CONFIG: Record<Dificuldade, { nome: string; total: number; segundos: number; niveis: string[] }> = {
@@ -64,6 +64,9 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
   const segundos = raiz.querySelector<HTMLElement>('[data-segundos]')!;
   const encerrar = document.querySelector<HTMLButtonElement>('[data-encerrar]')!;
   const modoCabecalho = document.querySelector<HTMLElement>('[data-modo-cabecalho]')!;
+  const cabecalho = document.querySelector<HTMLElement>('[data-quiz-cabecalho]');
+  // O Quiz fica dentro do livro, que rola na vertical: cada tela nova começa do alto
+  const rolarParaTopo = () => raiz.closest<HTMLElement>('[data-texto]')?.scrollTo({ top: 0, behavior: 'auto' });
   const circunferencia = 2 * Math.PI * 46;
   anel.style.strokeDasharray = `${circunferencia}`;
 
@@ -78,10 +81,11 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
   const mostrarTela = (tela: HTMLElement) => {
     [telaInicio, telaRegras, telaQuestao, telaResultado].forEach((t) => (t.hidden = t !== tela));
     const emRodada = tela === telaQuestao;
-    modoCabecalho.hidden = tela === telaInicio;
-    encerrar.hidden = tela === telaInicio;
-    modoCabecalho.textContent = modo === 'desafio' ? `Desafio · ${CONFIG[dificuldade!].nome}` : 'Modo Quiz';
+    if (cabecalho) cabecalho.hidden = tela === telaInicio;
+    encerrar.hidden = !emRodada;
+    modoCabecalho.textContent = modo === 'desafio' && dificuldade ? `Desafio · ${CONFIG[dificuldade].nome}` : 'Modo Quiz';
     if (!emRodada) pararRelogio();
+    rolarParaTopo();
   };
 
   function pintarMelhores() {
@@ -159,6 +163,7 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
     lista.innerHTML = item.ordem.map((original, pos) => `<li><button type="button" class="alternativa" data-original="${original}"><span class="alternativa__letra">${LETRAS[pos]}</span><span class="alternativa__texto">${esc(item.questao.alternativas[original])}</span><span class="alternativa__estado"></span></button></li>`).join('');
     retorno.innerHTML = ''; retorno.className = 'quiz__retorno'; avancar.hidden = true;
     enunciado.focus({ preventScroll: true });
+    rolarParaTopo();
     if (modo === 'desafio') { inicio = performance.now(); pintarRelogio(); relogio = window.setInterval(pintarRelogio, 100); }
   }
   function responder(original: number) {
@@ -222,7 +227,7 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
     }).join('');
     const tentativa: Tentativa = { data: new Date().toISOString(), acertos, total, erradas: erros.map((r) => r.questao.id), secoesErradas: erros.map((r) => r.questao.secao), modo, ...(modo === 'desafio' ? { desafio: true, dificuldade, tempoTotalMs: Math.round(totalTempo), semResposta, tempoMedioMs: Math.round(totalTempo / total) } : {}) };
     const k = chave(modo, dificuldade); salvarTentativa(k, tentativa);
-    telaResultado.innerHTML = `<div class="res__cabeca"><p class="chapeu">Resultado · ${modo === 'desafio' ? `Desafio ${CONFIG[dificuldade!].nome}` : 'Quiz'}</p><div class="anel-resultado" style="--pct:${pct / 100};--cor:${faixaCor}"><svg viewBox="0 0 120 120"><circle class="anel-resultado__trilho" cx="60" cy="60" r="52"/><circle class="anel-resultado__progresso" cx="60" cy="60" r="52"/></svg><strong>${pct}%</strong></div><p class="res__nota"><strong>${acertos}</strong> de ${total}</p><p class="res__faixa res__faixa--${f.tom}">${f.rotulo}</p><p class="res__mensagem">${f.mensagem}</p></div>${modo === 'desafio' ? `<section class="res__bloco"><p><b>Dificuldade:</b> ${CONFIG[dificuldade!].nome} · <b>Tempo total:</b> ${Math.round(totalTempo / 1000)} s · <b>Sem resposta por tempo:</b> ${semResposta}</p></section>` : ''}<section class="res__bloco"><h2>O que você precisa melhorar</h2>${detalhes || '<p>Parabéns, você não errou nenhuma questão. Experimente o Desafio no nível Difícil.</p>'}</section><div class="res__acoes"><button type="button" class="botao-principal" data-refazer>Refazer</button><button type="button" class="botao-secundario" data-trocar>Trocar de modo</button><a class="link-discreto" href="${dados.urlManual}">Voltar ao manual</a></div>`;
+    telaResultado.innerHTML = `<div class="res__cabeca"><p class="chapeu">Resultado · ${modo === 'desafio' ? `Desafio ${CONFIG[dificuldade!].nome}` : 'Quiz'}</p><div class="anel-resultado" style="--pct:${pct / 100};--cor:${faixaCor}"><svg viewBox="0 0 120 120"><circle class="anel-resultado__trilho" cx="60" cy="60" r="52"/><circle class="anel-resultado__progresso" cx="60" cy="60" r="52"/></svg><strong>${pct}%</strong></div><p class="res__nota"><strong>${acertos}</strong> de ${total}</p><p class="res__faixa res__faixa--${f.tom}">${f.rotulo}</p><p class="res__mensagem">${f.mensagem}</p></div>${modo === 'desafio' ? `<section class="res__bloco"><p><b>Dificuldade:</b> ${CONFIG[dificuldade!].nome} · <b>Tempo total:</b> ${Math.round(totalTempo / 1000)} s · <b>Sem resposta por tempo:</b> ${semResposta}</p></section>` : ''}<section class="res__bloco"><h2>O que você precisa melhorar</h2>${detalhes || '<p>Parabéns, você não errou nenhuma questão. Experimente o Desafio no nível Difícil.</p>'}</section><div class="res__acoes"><button type="button" class="botao-principal" data-refazer>Refazer</button><button type="button" class="botao-secundario" data-trocar>Voltar ao início do Quiz</button></div>`;
     mostrarTela(telaResultado); telaResultado.focus({ preventScroll: true });
     telaResultado.querySelector('[data-refazer]')!.addEventListener('click', () => iniciar(modo));
     telaResultado.querySelector('[data-trocar]')!.addEventListener('click', () => { pintarMelhores(); mostrarTela(telaInicio); });
