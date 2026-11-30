@@ -1,0 +1,85 @@
+/** Exercícios (Apêndice A): acordeão, resposta salva e gabarito. */
+import { expect, test } from '@playwright/test';
+import { esperarLivro } from './utilitarios';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('exercicios/');
+  await esperarLivro(page);
+});
+
+test('moldura do leitor com rolagem; setas levam à última seção e ao Quiz', async ({ page }) => {
+  await expect(page.locator('[data-livro]')).toHaveAttribute('data-modo', 'rolagem');
+  await expect(page.locator('[data-status]')).toContainText('Exercícios');
+  await page.locator('[data-virar="proxima"]').click();
+  await page.waitForURL(/quiz/);
+  await page.goto('exercicios/');
+  await esperarLivro(page);
+  await page.locator('[data-virar="anterior"]').click();
+  await page.waitForURL(/6-6-proximos-passos/);
+});
+
+test('contadores batem com o número real de exercícios', async ({ page }) => {
+  const grupos = await page.locator('[data-parte-ex]').evaluateAll((secoes) =>
+    secoes.map((s) => ({
+      rotulo: Number(s.querySelector('.exercicios__conta')!.textContent!.match(/\d+/)![0]),
+      real: s.querySelectorAll('.exercicio').length,
+    })),
+  );
+  expect(grupos.length).toBe(6);
+  for (const g of grupos) expect(g.rotulo).toBe(g.real);
+  const total = Number(await page.locator('[data-total-exercicios]').getAttribute('data-total-exercicios'));
+  expect(total).toBe(grupos.reduce((n, g) => n + g.real, 0));
+  await expect(page.locator('.exercicios__intro')).toContainText(`Todos os ${total} exercícios`);
+});
+
+test('cada grupo abre (fechando os outros) e o conteúdo aparece na área visível', async ({ page }) => {
+  const url = page.url();
+  const botoes = page.locator('.exercicios__resumo');
+  const n = await botoes.count();
+  for (let i = 0; i < n; i++) {
+    await botoes.nth(i).click();
+    await page.waitForTimeout(700); // rolagem suave
+    await expect(botoes.nth(i)).toHaveAttribute('aria-expanded', 'true');
+    expect(await page.locator('.exercicios__resumo[aria-expanded="true"]').count()).toBe(1);
+    const conteudo = page.locator(`#${await botoes.nth(i).getAttribute('aria-controls')}`);
+    await expect(conteudo).toBeVisible();
+    const primeiro = (await conteudo.locator('.exercicio').first().boundingBox())!;
+    const area = (await page.locator('[data-texto]').boundingBox())!;
+    expect(primeiro.y, 'o primeiro exercício aparece na área').toBeLessThan(area.y + area.height - 40);
+    expect(primeiro.y + 20).toBeGreaterThan(area.y);
+    expect(page.url()).toBe(url);
+  }
+});
+
+test('a resposta digitada fica salva e o gabarito abre e fecha', async ({ page }) => {
+  await page.locator('.exercicios__resumo').first().click();
+  const exercicio = page.locator('.exercicio').first();
+  const campo = exercicio.locator('textarea');
+  await expect(exercicio.getByText('Sua resposta')).toBeVisible();
+  await expect(campo).toHaveAttribute('placeholder', 'Escreva sua resposta antes de conferir.');
+  const estilo = await campo.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { altura: el.getBoundingClientRect().height, raio: cs.borderTopLeftRadius, fonte: cs.fontSize, resize: cs.resize, largura: el.getBoundingClientRect().width, pai: el.parentElement!.getBoundingClientRect().width };
+  });
+  expect(estilo.altura).toBeGreaterThanOrEqual(110);
+  expect(estilo.raio).toBe('12px');
+  expect(estilo.fonte).toBe('15px');
+  expect(estilo.resize).toBe('vertical');
+  expect(Math.abs(estilo.largura - estilo.pai)).toBeLessThanOrEqual(1);
+
+  await campo.fill('Celular, notebook e TV.');
+  await page.reload();
+  await esperarLivro(page);
+  await page.locator('.exercicios__resumo').first().click();
+  await expect(page.locator('.exercicio').first().locator('textarea')).toHaveValue('Celular, notebook e TV.');
+
+  const botao = page.locator('.exercicio').first().locator('summary');
+  await expect(botao).toHaveText('Ver gabarito');
+  await botao.click();
+  await expect(botao).toHaveText('Ocultar gabarito');
+  await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toHaveText('Gabarito');
+  await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toBeVisible();
+  await botao.click();
+  await expect(botao).toHaveText('Ver gabarito');
+  await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toBeHidden();
+});

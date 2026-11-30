@@ -9,7 +9,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.1",
@@ -28,5 +29,8 @@
   "allowScripts": {
     "esbuild": true
   },
-  "description": "Descomplicando o IPv6: um guia interativo de redes, em forma de livro"
+  "description": "Descomplicando o IPv6: um guia interativo de redes, em forma de livro",
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
 }
