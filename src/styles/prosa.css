@@ -277,38 +277,43 @@
   background: var(--azul-fundo);
 }
 
-/* Termo do glossário: botão discreto, só um sublinhado pontilhado */
-.termo {
+/* Termo do glossário no texto: botão discreto, só um sublinhado pontilhado */
+.termo-glossario {
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  line-height: inherit;
   cursor: pointer;
   text-decoration: underline dotted var(--azul-claro);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.22em;
 }
-.termo:hover {
+.termo-glossario:hover,
+.termo-glossario[aria-expanded='true'] {
   color: var(--link);
   text-decoration-style: solid;
 }
-.termo:focus-visible {
+.termo-glossario:focus-visible {
   border-radius: 2px;
   outline: 2px solid var(--foco);
   outline-offset: 2px;
 }
 
+/* Balão com a definição (posição calculada em scripts/balao.ts) */
 .balao-glossario {
   position: fixed;
-  z-index: 20;
-  width: min(360px, calc(100vw - 1rem));
-  max-width: 360px;
-  padding: 1rem;
+  z-index: 40;
+  max-width: calc(100vw - 16px);
+  padding: 1rem 1.1rem;
   border: 1px solid var(--linha);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--fundo);
+  color: var(--texto);
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 18%);
+  font-size: 0.95rem;
+  line-height: 1.5;
 }
 .balao-glossario::before {
   position: absolute;
@@ -336,24 +341,8 @@
   margin: 0.35rem 0 0.8rem;
 }
 .balao-glossario a {
+  color: var(--link);
   font-weight: 700;
-}
-
-@media (max-width: 40rem) {
-  .balao-glossario {
-    top: auto !important;
-    right: 0;
-    bottom: 0;
-    left: 0 !important;
-    width: auto !important;
-    max-width: none;
-    max-height: 60dvh !important;
-    overflow-y: auto;
-    border-radius: 14px;
-  }
-  .balao-glossario::before {
-    display: none;
-  }
 }
 
 /* Nota ao pé do conteúdo de uma página */

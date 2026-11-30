@@ -33,6 +33,7 @@ const origem = (numero: string) => {
 ---
 <Base titulo="Glossário" descricao="Glossário do manual Descomplicando o IPv6: os termos de redes e IPv6 explicados em poucas palavras.">
   <Livro chave="glossario">
+    <div class="glossario" data-glossario>
       <p class="chapeu">Apêndice C · Consultar</p>
       <h1 class="titulo-secao">Glossário</h1>
       <p class="glossario__intro" data-intro>
@@ -57,14 +58,14 @@ const origem = (numero: string) => {
             {grupos.get(l)!.map((t) => {
               const s = origem(t.secao);
               return (
-                <div class="termo" id={slugify(t.termo)} data-termo={[t.termo, ...(t.sinonimos ?? [])].join(' ')} data-definicao={t.definicao}>
+                <div class="verbete" id={slugify(t.termo)} data-termo={[t.termo, ...(t.sinonimos ?? [])].join(' ')} data-definicao={t.definicao}>
                   <dt>
                     {t.termo}
-                    {t.sinonimos?.length ? <span class="termo__sinonimos"> ({t.sinonimos.join(', ')})</span> : null}
+                    {t.sinonimos?.length ? <span class="verbete__sinonimos"> ({t.sinonimos.join(', ')})</span> : null}
                   </dt>
                   <dd>
                     {t.definicao}{' '}
-                    <a class="termo__origem" href={rotas.secao(s.data)}>Seção {s.data.numero}</a>
+                    <a class="verbete__origem" href={rotas.secao(s.data)}>Seção {s.data.numero}</a>
                   </dd>
                 </div>
               );
@@ -72,6 +73,7 @@ const origem = (numero: string) => {
           </dl>
         </section>
       ))}
+    </div>
   </Livro>
 </Base>
 
@@ -79,31 +81,28 @@ const origem = (numero: string) => {
   const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
   document.addEventListener('astro:page-load', () => {
-    const busca = document.querySelector<HTMLInputElement>('[data-texto] [data-busca]');
+    const busca = document.querySelector<HTMLInputElement>('[data-glossario] [data-busca]');
     if (!busca) return;
 
     // Termo que trouxe a pessoa até aqui (link no texto do manual): destaca
     const destacar = () => {
-      document.querySelectorAll('.termo.destaque').forEach((el) => el.classList.remove('destaque'));
+      document.querySelectorAll('.verbete.destaque').forEach((el) => el.classList.remove('destaque'));
       let alvo = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-      if (!alvo?.classList.contains('termo')) return;
+      if (!alvo?.classList.contains('verbete')) return;
       if (alvo.hidden) {
         busca.value = '';
         filtrar();
         alvo = document.getElementById(decodeURIComponent(location.hash.slice(1)));
       }
       if (!alvo) return;
-
-      // O leitor usa colunas horizontais; scrollIntoView é necessário além do
-      // scroll-margin para vencer a paginação quando a página já abriu.
-      alvo.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'start' });
+      // O livro vira até o verbete (livro.ts, pela âncora); aqui só o destaque
       alvo.classList.add('destaque');
       window.setTimeout(() => alvo.classList.remove('destaque'), 2000);
     };
     window.addEventListener('hashchange', destacar);
 
-    // Só os termos do texto real (as cópias da animação de folhear ficam de fora)
-    const texto = busca.closest<HTMLElement>('[data-texto]')!;
+    // Só os verbetes do texto real (as cópias da animação de folhear ficam de fora)
+    const texto = busca.closest<HTMLElement>('[data-texto]') ?? document.body;
     const termos = [...texto.querySelectorAll<HTMLElement>('[data-termo]')];
     const grupos = [...texto.querySelectorAll<HTMLElement>('[data-grupo]')];
     const letras = [...texto.querySelectorAll<HTMLElement>('[data-letra]')];
@@ -130,7 +129,7 @@ const origem = (numero: string) => {
       else aviso.textContent = `Nenhum termo encontrado para "${valor}".`;
 
       // O livro recalcula as páginas (a lista mudou de tamanho) e volta à primeira
-      texto.dispatchEvent(new Event('livro:atualizar'));
+      texto.dispatchEvent(new Event('livro:atualizar', { bubbles: true }));
       busca.focus({ preventScroll: true });
     };
     busca.addEventListener('input', filtrar);
@@ -148,8 +147,8 @@ const origem = (numero: string) => {
     color: var(--texto-2);
   }
   .glossario__ferramentas {
-    margin: 0 -0.5rem 1rem;
-    padding: 0.75rem 0.5rem;
+    margin: 0 0 1rem;
+    padding: 0.75rem 0;
     background: var(--pagina);
     border-bottom: 1px solid var(--linha);
   }
@@ -199,7 +198,7 @@ const origem = (numero: string) => {
   }
   .glossario__letra {
     margin: 1.75rem 0 0.25rem;
-    color: var(--azul-claro);
+    color: var(--numero-decorativo);
     font-family: var(--fonte-titulo);
     font-weight: 600;
     font-size: 1.6rem;
@@ -208,31 +207,31 @@ const origem = (numero: string) => {
   dl {
     margin: 0;
   }
-  .termo {
-    padding: 0.85rem 0.75rem;
-    margin: 0 -0.75rem;
+  .verbete {
+    padding: 0.85rem 0.5rem;
+    margin: 0;
     border-bottom: 1px solid var(--linha);
     border-radius: 6px;
     scroll-margin-top: calc(var(--cabecalho) + 7.5rem);
   }
-  .termo.destaque {
+  .verbete.destaque {
     background: var(--amarelo-fundo);
     box-shadow: inset 3px 0 0 var(--amarelo);
   }
-  .termo dt {
+  .verbete dt {
     color: var(--titulo);
     font-weight: 700;
   }
-  .termo__sinonimos {
+  .verbete__sinonimos {
     color: var(--texto-2);
     font-weight: 600;
   }
-  .termo dd {
+  .verbete dd {
     margin: 0.2rem 0 0;
     color: var(--texto);
     font-size: 0.97rem;
   }
-  .termo__origem {
+  .verbete__origem {
     white-space: nowrap;
     font-size: 0.88rem;
     font-weight: 600;

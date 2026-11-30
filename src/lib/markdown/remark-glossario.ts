@@ -90,7 +90,8 @@ export default function remarkGlossario(opcoes: { base?: string } = {}) {
             hName: 'button',
             hProperties: {
               type: 'button',
-              className: ['termo'],
+              className: ['termo-glossario'],
+              'aria-expanded': 'false',
               'aria-label': `Ver definição de ${texto.slice(melhor.inicio, melhor.fim)}`,
               'data-definicao': melhor.p.definicao,
               'data-glossario-href': `${base}glossario/#${melhor.p.slug}`,
