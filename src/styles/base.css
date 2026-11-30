@@ -285,7 +285,7 @@ button {
   background: var(--mesa);
 }
 .sumario__num {
-  color: var(--azul-claro);
+  color: var(--numero-decorativo);
   font-family: var(--fonte-titulo);
   font-weight: 600;
   font-size: 1.15rem;

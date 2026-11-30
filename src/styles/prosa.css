@@ -110,7 +110,7 @@
   line-height: 1.4;
 }
 .figura__legenda strong {
-  color: #123c6b;
+  color: var(--titulo);
 }
 
 .lightbox {

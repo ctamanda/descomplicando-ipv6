@@ -4,6 +4,8 @@
   --verde: #2fb36a;
   --amarelo: #f2b705;
   --azul-claro: #8fb4dd;
+  /* números grandes decorativos (sumário, aberturas, letras do glossário) */
+  --numero-decorativo: #4a76a8;
 
   --fundo: #ffffff;
   --mesa: #eef2f6;
@@ -71,6 +73,7 @@
     --erro: #ffb4a9;
     --erro-fundo: rgb(255 180 169 / 0.1);
     --logo-traco: #ffffff;
+    --numero-decorativo: var(--azul-claro);
     color-scheme: dark;
   }
 }
@@ -99,5 +102,6 @@
   --erro: #ffb4a9;
   --erro-fundo: rgb(255 180 169 / 0.1);
   --logo-traco: #ffffff;
+  --numero-decorativo: var(--azul-claro);
   color-scheme: dark;
 }
