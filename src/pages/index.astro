@@ -9,12 +9,27 @@ import '../styles/leitura.css';
 import Base from '../layouts/Base.astro';
 import Logo from '../components/ui/Logo.astro';
 import { getSumario } from '../lib/conteudo/manual';
+import { getExercicios } from '../lib/conteudo/exercicios';
+import { getQuestoes } from '../lib/conteudo/quiz';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { rotas } from '../lib/rotas';
 import capa from '../../conteudo/arquivos/capa.png';
 
 const sumario = await getSumario();
 const totalSecoes = sumario.reduce((n, { secoes }) => n + secoes.length, 0);
 // Ordem de leitura, para abrir o livro "no marcador" (primeira seção não lida)
+// O livro em números (resumo ao lado da capa, no computador)
+const totalExercicios = (await getExercicios()).reduce((n, { grupos }) => n + grupos.reduce((m, g) => m + g.exercicios.length, 0), 0);
+const totalQuestoes = (await getQuestoes()).length;
+const totalTermos = JSON.parse(await readFile(path.resolve('conteudo/dados/glossario.json'), 'utf-8')).length;
+const numeros = [
+  { valor: sumario.length, nome: 'partes' },
+  { valor: totalSecoes, nome: 'seções' },
+  { valor: totalExercicios, nome: 'exercícios com gabarito' },
+  { valor: totalQuestoes, nome: 'questões no Quiz e no Desafio' },
+  { valor: totalTermos, nome: 'termos no glossário' },
+];
 const ordem = sumario.flatMap(({ secoes }) => secoes.map((s) => ({ id: s.id, href: rotas.secao(s.data) })));
 
 const etapas = [
@@ -58,6 +73,12 @@ const etapas = [
         <a class="link-discreto" href={rotas.download}>Baixar PDF ou EPUB</a>
       </div>
       <p class="inicio__progresso" data-progresso hidden></p>
+
+      <ul class="inicio__numeros" aria-label="O livro em números">
+        {numeros.map((n) => (
+          <li><strong>{n.valor}</strong> <span>{n.nome}</span></li>
+        ))}
+      </ul>
 
       <section class="inicio__bloco">
         <h2>Por que este manual existe</h2>
@@ -309,5 +330,64 @@ const etapas = [
     margin: 2.5rem 0 0;
     color: var(--texto-2);
     font-size: 0.9rem;
+  }
+
+  /* O livro em números: só no computador, ao lado da capa */
+  .inicio__numeros {
+    display: none;
+  }
+
+  /*
+   * Computador: a capa à esquerda, parada na tela, e a abertura à direita,
+   * já na primeira tela (título, apresentação, botões e o livro em números).
+   * O resto do texto continua na mesma coluna, ao rolar.
+   */
+  @media (min-width: 64rem) {
+    .inicio {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      align-items: start;
+      column-gap: clamp(2.5rem, 5vw, 5rem);
+      padding-inline: max(2.5rem, (100% - 78rem) / 2);
+    }
+    .inicio__mesa {
+      position: sticky;
+      top: var(--cabecalho);
+      padding-inline: 0;
+    }
+    .inicio__texto {
+      width: auto;
+      max-width: 40rem;
+      padding-top: clamp(2.5rem, 9vh, 6rem);
+    }
+    .inicio__numeros {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.6rem;
+      margin: 2rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .inicio__numeros li {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      padding: 0.8rem 0.85rem;
+      border: 1px solid var(--linha);
+      border-radius: 8px;
+      background: var(--pagina);
+    }
+    .inicio__numeros strong {
+      color: var(--titulo);
+      font-family: var(--fonte-titulo);
+      font-weight: 600;
+      font-size: 1.75rem;
+      line-height: 1;
+    }
+    .inicio__numeros span {
+      color: var(--texto-2);
+      font-size: 0.8rem;
+      line-height: 1.3;
+    }
   }
 </style>

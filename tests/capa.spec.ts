@@ -1,4 +1,4 @@
-/** Capa: centralizada, abre como um livro e mostra a primeira página. */
+/** Capa: centralizada (no computador, ao lado da abertura), abre como um livro e mostra a primeira página. */
 import { expect, test } from '@playwright/test';
 import { coletarErros, esperarLivro } from './utilitarios';
 
@@ -10,7 +10,17 @@ test('a capa fica no centro da área abaixo do cabeçalho', async ({ page }) => 
   const largura = await page.evaluate(() => document.documentElement.clientWidth);
   const alturaTela = await page.evaluate(() => window.visualViewport?.height ?? window.innerHeight);
   const centroX = capa.x + capa.width / 2;
-  expect(Math.abs(centroX - largura / 2), 'centro horizontal').toBeLessThanOrEqual(2);
+  if (largura >= 1024) {
+    // computador: a capa à esquerda e a abertura à direita, tudo na primeira tela
+    const titulo = (await page.locator('.inicio__titulo').boundingBox())!;
+    expect(centroX, 'capa na metade esquerda').toBeLessThan(largura / 2);
+    expect(titulo.x, 'título à direita da capa').toBeGreaterThan(capa.x + capa.width);
+    expect(titulo.y + titulo.height, 'título na primeira tela').toBeLessThanOrEqual(alturaTela);
+    await expect(page.locator('.inicio__numeros')).toBeVisible();
+    await expect(page.locator('[data-continuar]')).toBeInViewport();
+  } else {
+    expect(Math.abs(centroX - largura / 2), 'centro horizontal').toBeLessThanOrEqual(2);
+  }
   // a capa (com a dica embaixo) cabe e fica no meio da área visível abaixo do cabeçalho
   const topoArea = cabecalho.y + cabecalho.height;
   expect(capa.y).toBeGreaterThanOrEqual(topoArea);
