@@ -83,3 +83,30 @@ test('a resposta digitada fica salva e a resolução abre e fecha', async ({ pag
   await expect(botao).toHaveText('Ver resolução');
   await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toBeHidden();
 });
+
+test('progresso: responder dá o visto no selo, avança a barra da parte e o número de respondidos', async ({ page }) => {
+  await expect(page.locator('[data-total-respondidos]')).toHaveText('0');
+  const parte = page.locator('[data-parte-ex]').nth(1);
+  const total = await parte.locator('.exercicio').count();
+  await parte.locator('.exercicios__resumo').click();
+  await expect(parte.locator('[data-feitos-parte]')).toHaveText(`0 de ${total} respondidos`);
+  const primeiro = parte.locator('.exercicio').first();
+  await expect(primeiro).not.toHaveClass(/exercicio--respondido/);
+  await primeiro.locator('textarea').fill('Uma resposta');
+  await expect(primeiro).toHaveClass(/exercicio--respondido/);
+  await expect(parte.locator('[data-feitos-parte]')).toHaveText(`1 de ${total} respondidos`);
+  await expect(page.locator('[data-total-respondidos]')).toHaveText('1');
+  const fracao = await parte.locator('[data-barra-parte]').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--fracao')));
+  expect(fracao).toBeCloseTo(1 / total, 3);
+  // botão "Ver resolução" preenchido na cor da parte
+  const fundo = await primeiro.locator('summary').evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(fundo).not.toBe('rgba(0, 0, 0, 0)');
+});
+
+test('"Praticar esta seção" (#ex-3-5) abre a parte certa e mostra os exercícios da seção', async ({ page }) => {
+  await page.goto('exercicios/#ex-3-5');
+  await esperarLivro(page);
+  await expect(page.locator('#ex-parte-3')).toBeVisible();
+  await expect(page.locator('#ex-3-5')).toBeInViewport();
+  await expect(page.locator('#ex-3-5 .exercicio__secao')).toContainText('3.5');
+});

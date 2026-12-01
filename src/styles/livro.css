@@ -732,8 +732,9 @@
   color: #17603a;
 }
 .aba--parte {
-  background: #dce8f6;
-  color: var(--azul);
+  /* cada parte na sua cor (tokens.css), num tom claro; a aberta, na cor cheia */
+  background: color-mix(in srgb, var(--parte) 22%, var(--pagina));
+  color: var(--parte-texto);
 }
 .aba--apendice {
   background: #fdeaa7;
@@ -747,8 +748,8 @@
   color: #fff;
 }
 .aba--parte.aba--atual {
-  background: var(--azul);
-  color: #fff;
+  background: var(--parte);
+  color: var(--parte-sobre);
 }
 .aba--apendice.aba--atual {
   background: var(--amarelo);
@@ -793,14 +794,10 @@
 }
 /* Abas no modo escuro: tons fundos da mesma família de cor */
 :root[data-theme='escuro'] .aba--sumario:not(.aba--atual) { background: #1d4a36; color: #a3e3c0; }
-:root[data-theme='escuro'] .aba--parte:not(.aba--atual) { background: #1f4673; color: #d2e2f4; }
 :root[data-theme='escuro'] .aba--apendice:not(.aba--atual) { background: #5b4a14; color: #ffe38f; }
-:root[data-theme='escuro'] .aba--parte.aba--atual { background: var(--azul-claro); color: #0f2a4a; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='claro']) .aba--sumario:not(.aba--atual) { background: #1d4a36; color: #a3e3c0; }
-  :root:not([data-theme='claro']) .aba--parte:not(.aba--atual) { background: #1f4673; color: #d2e2f4; }
   :root:not([data-theme='claro']) .aba--apendice:not(.aba--atual) { background: #5b4a14; color: #ffe38f; }
-  :root:not([data-theme='claro']) .aba--parte.aba--atual { background: var(--azul-claro); color: #0f2a4a; }
 }
 @media (prefers-reduced-motion: reduce) {
   .aba,
