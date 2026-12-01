@@ -87,3 +87,8 @@ export function abrirCapaSePedido(livro: HTMLElement) {
   setTimeout(fim, DURACAO + 400);
   document.addEventListener('astro:before-swap', () => voo.remove(), { once: true });
 }
+
+/** Abre o livro direto, sem a animação da capa (celular voltando para onde parou). */
+export function descartarAberturaDaCapa() {
+  lerPedido();
+}
