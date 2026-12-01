@@ -335,7 +335,10 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
     const total = linhas.length;
     const fim = limite();
     let cabem = linhas.filter((l) => l.base <= fim).length;
-    if (cabem >= total) return null;
+    // As caixas das letras são mais baixas que a linha (entrelinha): todas
+    // "cabem", mas o elemento passa do fim da página. Leva ao menos a última.
+    if (cabem >= total) cabem = total - 1;
+    if (cabem < 1) return null;
     const minimo = forcar ? 1 : Math.min(MIN_LINHAS, total);
     if (cabem < minimo) return null;
     // viúva: deixa pelo menos 2 linhas para a próxima página
