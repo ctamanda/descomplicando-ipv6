@@ -7,17 +7,17 @@ import { rotas } from '../lib/rotas';
 
 const partes = await getExercicios();
 const todos = partes.flatMap((p) => p.grupos.flatMap((g) => g.exercicios));
-const blocos = todos.filter((e) => e.titulo === 'Vamos praticar').length;
-const numerados = todos.length - blocos;
+const totalSecoes = partes.reduce((n, p) => n + p.grupos.length, 0);
 ---
-<Base titulo="Exercícios" descricao="Todos os exercícios do manual Descomplicando o IPv6, com gabarito, organizados por parte." menu="exercicios">
+<Base titulo="Exercícios" descricao="Os exercícios do manual Descomplicando o IPv6, com resolução, organizados por parte e seção." menu="exercicios">
   <Livro chave="exercicios" modo="rolagem">
     <div class="exercicios-pagina">
       <p class="chapeu">Apêndice A · Praticar</p>
       <h1 class="titulo-secao">Exercícios</h1>
       <p class="exercicios__intro" data-total-exercicios={todos.length}>
-        Todos os {todos.length} exercícios do manual em um só lugar: {blocos} blocos “Vamos praticar” e {numerados}
-        exercícios de interpretação e cálculo. Tente responder antes de abrir o gabarito; se travar, volte à seção de origem.
+        Todos os {todos.length} exercícios do apêndice, sobre o conteúdo das {totalSecoes} seções do manual. São diferentes
+        dos quadros “Vamos praticar” das seções: aqui você explica, aplica em casos práticos e calcula. Tente responder antes
+        de abrir a resolução; se travar, volte à seção de origem.
       </p>
 
       {partes.filter((p) => p.grupos.length).map(({ parte, grupos }) => {
@@ -40,7 +40,7 @@ const numerados = todos.length - blocos;
                   </div>
                   {exercicios.map((ex) => (
                     <div class="exercicio prosa" id={ex.id} data-exercicio-id={ex.id}>
-                      {ex.titulo !== 'Vamos praticar' && <h4 class="exercicio__titulo">{ex.titulo}</h4>}
+                      <h4 class="exercicio__titulo">{ex.titulo}</h4>
                       <Fragment set:html={ex.html} />
                     </div>
                   ))}

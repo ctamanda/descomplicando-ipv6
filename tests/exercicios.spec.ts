@@ -51,7 +51,7 @@ test('cada grupo abre (fechando os outros) e o conteúdo aparece na área visív
   }
 });
 
-test('a resposta digitada fica salva e o gabarito abre e fecha', async ({ page }) => {
+test('a resposta digitada fica salva e a resolução abre e fecha', async ({ page }) => {
   await page.locator('.exercicios__resumo').first().click();
   const exercicio = page.locator('.exercicio').first();
   const campo = exercicio.locator('textarea');
@@ -74,12 +74,12 @@ test('a resposta digitada fica salva e o gabarito abre e fecha', async ({ page }
   await expect(page.locator('.exercicio').first().locator('textarea')).toHaveValue('Celular, notebook e TV.');
 
   const botao = page.locator('.exercicio').first().locator('summary');
-  await expect(botao).toHaveText('Ver gabarito');
+  await expect(botao).toHaveText('Ver resolução');
   await botao.click();
-  await expect(botao).toHaveText('Ocultar gabarito');
-  await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toHaveText('Gabarito');
+  await expect(botao).toHaveText('Ocultar resolução');
+  await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toHaveText('Resolução');
   await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toBeVisible();
   await botao.click();
-  await expect(botao).toHaveText('Ver gabarito');
+  await expect(botao).toHaveText('Ver resolução');
   await expect(page.locator('.exercicio').first().locator('.exercicio__gabarito-titulo')).toBeHidden();
 });
