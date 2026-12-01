@@ -99,6 +99,7 @@ for (const [nome, tela] of [
       await expect.poll(() => paginaVisivel(page)).toBe(2);
       await tocar(page, 0.08);
       await expect.poll(() => paginaVisivel(page)).toBe(1);
+      await expect.poll(() => deslocamentoDaFaixa(page)).toBe(0); // fim do deslize
 
       // arraste parcial: a página acompanha o dedo e, ao soltar, volta para o lugar
       const largura = (await page.locator('.pagina').first().boundingBox())!.width;

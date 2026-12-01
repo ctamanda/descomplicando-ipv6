@@ -46,9 +46,15 @@ test.describe('Quiz', () => {
     expect(Math.abs(conteudo.x + conteudo.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(10);
     expect(conteudo.width).toBeLessThanOrEqual(981);
 
-    await page.locator('.controles__sumario').click();
-    await expect(page.locator('[data-gaveta]')).toBeVisible();
-    await page.locator('[data-fechar-gaveta]').click();
+    // no computador, as abas fazem o papel do sumário; no celular, o botão abre o painel
+    const computador = page.viewportSize()!.width >= 1024;
+    if (computador) {
+      await expect(page.locator('.controles__sumario')).toBeHidden();
+    } else {
+      await page.locator('.controles__sumario').click();
+      await expect(page.locator('[data-gaveta]')).toBeVisible();
+      await page.locator('[data-fechar-gaveta]').click();
+    }
     await page.locator('[data-virar="anterior"]').click();
     await page.waitForURL(/exercicios/);
     await page.goto('quiz/');

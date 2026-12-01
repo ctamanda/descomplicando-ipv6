@@ -265,6 +265,11 @@
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     border-radius: inherit;
+    /* a página continua rolando (roda do mouse, dedo, teclado), sem a barra de rolagem à vista */
+    scrollbar-width: none;
+  }
+  .js .livro[data-modo='rolagem'] .livro__texto::-webkit-scrollbar {
+    display: none;
   }
   .js .livro[data-modo='rolagem'] :is(.livro__cabeca, .livro__num, .livro__canto) {
     display: none !important;
@@ -329,6 +334,14 @@
   .js .controles {
     min-height: 3rem;
     padding-top: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .js .controles:has(.controles__regua[hidden]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  /* No computador, as abas na borda do livro já fazem o papel do sumário */
+  .js .controles .controles__sumario {
+    display: none;
   }
 }
 
