@@ -168,6 +168,19 @@
     /* o dedo na página vira a folha (e amplia, se quiser); não arrasta o site */
     touch-action: pinch-zoom;
   }
+  /* No fim das páginas do livro, os cartões Anterior/Próxima não aparecem: as
+     setas, as abas e o toque na borda já levam à página seguinte (sem JavaScript,
+     eles continuam lá). Sem cartões e sem "Marcar como lida", o rodapé some. */
+  .js .livro[data-modo='paginado'] .vizinhos {
+    display: none;
+  }
+  .js .livro[data-modo='paginado'] .fim-secao:not(:has(> :not(.vizinhos))) {
+    display: none;
+  }
+  .js .livro[data-modo='paginado'] .fim-secao {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+  }
   /* Até paginar, o fluxo corrido não aparece (evita um piscar de texto) */
   .js .livro[data-modo='paginado']:not([data-pronto]) .livro__texto {
     visibility: hidden;

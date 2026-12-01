@@ -6,10 +6,14 @@
  * livro impresso:
  *
  * - nada passa do fim da página: o que não cabe vai para a próxima;
- * - figuras, blocos didáticos, tabelas e blocos de código vão inteiros para a
- *   próxima página quando não cabem no restante desta. Se um deles sozinho for
- *   maior que uma página inteira, é dividido entre parágrafos (ou linhas da
- *   tabela); figuras maiores que a página são reduzidas para caber;
+ * - figuras vão inteiras (com a legenda) para a próxima página quando não cabem
+ *   no restante desta; antes, podem encolher até 15% para caber. Figuras maiores
+ *   que a página são reduzidas para caber;
+ * - blocos didáticos, tabelas e blocos de código também vão inteiros, a não ser
+ *   que sobre muito espaço (DIVIDIR_SE_SOBRAR da página): aí são divididos entre
+ *   parágrafos, linhas da tabela (com o cabeçalho repetido) ou linhas do código,
+ *   para a página não ficar com um buraco no fim. Se um deles sozinho for maior
+ *   que uma página inteira, também é dividido;
  * - parágrafos e itens de lista podem continuar na página seguinte, sempre
  *   entre linhas (nunca no meio de uma linha), com pelo menos 2 linhas de cada lado;
  * - títulos e rótulos nunca ficam sozinhos no fim da página.
@@ -29,6 +33,13 @@ const PRESOS_AO_SEGUINTE =
 /** Não se dividem de jeito nenhum. */
 const ATOMOS =
   'img, svg, picture, video, iframe, h1, h2, h3, h4, h5, h6, summary, button, input, textarea, select, hr, tr, thead, figcaption, .figura__link, .chapeu, .bloco__rotulo, .barra';
+
+/** Inteiros que podem ser divididos quando sobra muito espaço na página. */
+const DIVISIVEIS = '.bloco, .tabela, table, pre, .exercicio';
+/** Fração da página livre a partir da qual um bloco divisível é dividido. */
+const DIVIDIR_SE_SOBRAR = 0.3;
+/** Quanto uma figura pode encolher para caber no resto da página. */
+const ENCOLHER_FIGURA = 0.15;
 
 const TOLERANCIA = 0.5;
 const MIN_LINHAS = 2;
@@ -179,6 +190,7 @@ function ultimoElemento(el: Element): Element | null {
 
 /** Desfaz a paginação: o conteúdo volta, na ordem, para `fonte`. */
 export function juntar(fonte: HTMLElement, faixa: HTMLElement) {
+  faixa.querySelectorAll('[data-repetido]').forEach((el) => el.remove());
   for (const pagina of [...faixa.querySelectorAll<HTMLElement>(':scope > .pagina')]) {
     for (const filho of [...pagina.childNodes]) {
       if (ehElemento(filho) && filho.hasAttribute('data-cont')) {
@@ -262,6 +274,14 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
         return;
       }
       const c = continuacao(originais[i]!);
+      // tabela que continua: o cabeçalho se repete no alto da página nova
+      const cabeca = originais[i] instanceof HTMLTableElement ? originais[i]!.querySelector(':scope > thead') : null;
+      if (cabeca && cabeca.parentNode === originais[i]) {
+        const copia = cabeca.cloneNode(true) as HTMLElement;
+        copia.setAttribute('data-repetido', '');
+        copia.setAttribute('aria-hidden', 'true');
+        c.append(copia);
+      }
       atuais[i - 1].append(c);
       atuais[i] = c;
     }
@@ -319,6 +339,27 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
     return !significativo(paginaAtual(), no);
   }
 
+  /** Espaço da página acima do qual `el` começa (o que sobrava antes dele). */
+  function livreAntes(el: HTMLElement) {
+    const margem = parseFloat(getComputedStyle(el).marginTop) || 0;
+    return limite() - (el.getBoundingClientRect().top - margem);
+  }
+
+  /** Encolhe a figura (até ENCOLHER_FIGURA) para caber no resto da página. */
+  function encolherFigura(fig: HTMLElement) {
+    const img = fig.querySelector<HTMLImageElement>('img');
+    if (!img) return false;
+    const atual = img.getBoundingClientRect().height;
+    const excesso = fig.getBoundingClientRect().bottom - limite() + 2;
+    if (atual <= 0 || excesso <= 0 || excesso > atual * ENCOLHER_FIGURA) return false;
+    img.style.maxHeight = `${Math.floor(atual - excesso)}px`;
+    img.dataset.reduzida = '';
+    if (cabe()) return true;
+    img.style.maxHeight = '';
+    delete img.dataset.reduzida;
+    return false;
+  }
+
   function reduzirFigura(fig: HTMLElement) {
     const img = fig.querySelector<HTMLImageElement>('img');
     if (!img) return;
@@ -345,6 +386,19 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
     if (total - cabem < MIN_LINHAS && cabem - 1 >= Math.max(minimo, 1)) cabem--;
 
     for (let k = cabem; k >= Math.max(minimo, 1); k--) {
+      const cont = cortarNaLinha(el, linhas, k);
+      if (!cont) continue;
+      if (cabe()) return cont;
+      // ainda não coube (o texto se rearranjou): devolve e tenta uma linha antes
+      mesclarInline(el, cont);
+      el.normalize();
+    }
+    return null;
+  }
+
+  /** Corta `el` no começo da linha `k`: o resto vai para uma continuação (devolvida). */
+  function cortarNaLinha(el: HTMLElement, linhas: { topo: number; base: number }[], k: number): HTMLElement | null {
+    {
       // recalculado a cada tentativa: desfazer uma divisão junta os nós de texto
       const chars = caracteres(el);
       const topoLinha = linhas[k].topo - 1;
@@ -361,7 +415,7 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
       const inicio = i;
       while (i > 0 && /\S/.test(chars[i - 1].no.data[chars[i - 1].i])) i--;
       if (i === 0) i = inicio;
-      if (i <= 0 || i >= chars.length) continue;
+      if (i <= 0 || i >= chars.length) return null;
 
       const p = chars[i];
       // marca os elementos inline cortados, para juntar depois
@@ -371,12 +425,52 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
       faixaTexto.setEnd(el, el.childNodes.length);
       const cont = continuacao(el);
       cont.append(faixaTexto.extractContents());
-      if (cabe()) return cont;
-      // ainda não coube (o texto se rearranjou): devolve e tenta uma linha antes
-      mesclarInline(el, cont);
-      el.normalize();
+      return cont;
     }
-    return null;
+  }
+
+  /**
+   * O rodapé da seção (.fim-secao) não coube: em vez de ir sozinho para uma
+   * página nova, leva junto as 2 últimas linhas do texto (como num livro
+   * impresso, a última página nunca fica só com o rodapé). Devolve false se
+   * não houver um parágrafo com linhas sobrando para isso.
+   */
+  function levarRodapeComTexto(rodape: HTMLElement): boolean {
+    const pagina = paginaAtual();
+    if (rodape.parentNode !== pagina) return false;
+    // último parágrafo (ou item de lista) da página, descendo pelos contêineres
+    let el: Element | null = rodape.previousElementSibling;
+    const cadeia: Element[] = [];
+    let bloco: Element | null = null; // último bloco inteiro do caminho (caixa, tabela...)
+    while (el && tipoDe(el as HTMLElement) === 'container' && (!el.matches(INTEIROS) || el.matches(DIVISIVEIS))) {
+      if (el.matches(INTEIROS)) bloco ??= el;
+      cadeia.push(el);
+      el = ultimoElemento(el);
+    }
+    let cont: HTMLElement | null = null;
+    const linhas = el && el.matches('p, li') && !el.matches(PRESOS_AO_SEGUINTE) ? linhasDe(el as HTMLElement) : [];
+    if (linhas.length >= 2 * MIN_LINHAS) cont = cortarNaLinha(el as HTMLElement, linhas, linhas.length - MIN_LINHAS);
+    if (!cont) {
+      // sem linhas para levar: uma caixa pequena no fim vai inteira, junto com o rodapé
+      const ultimo = bloco ?? el;
+      if (!ultimo || ultimo.getBoundingClientRect().height > 0.4 * altura || !ultimo.previousElementSibling) return false;
+      const ate = cadeia.indexOf(ultimo);
+      cadeia.length = ate < 0 ? cadeia.length : ate;
+      ultimo.remove();
+      cont = ultimo as HTMLElement;
+    }
+    rodape.remove();
+    novaPagina();
+    // a mesma cadeia de contêineres continua na página nova, com as linhas dentro
+    let destino: HTMLElement = paginaAtual();
+    for (const c of cadeia) {
+      const copia = continuacao(c);
+      destino.append(copia);
+      destino = copia;
+    }
+    destino.append(cont);
+    paginaAtual().append(rodape);
+    return true;
   }
 
   function colocar(no: Node) {
@@ -400,7 +494,11 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
     const inteiro = el.matches(INTEIROS);
     const tipo = tipoDe(el);
 
-    if (!vazia && (inteiro || tipo === 'atomo')) {
+    if (!vazia && el.matches('figure, .figura') && encolherFigura(el)) return;
+    // sobra muito espaço: o bloco divisível começa aqui e continua na próxima página
+    const dividir = !vazia && inteiro && tipo !== 'atomo' && el.matches(DIVISIVEIS) && livreAntes(el) >= DIVIDIR_SE_SOBRAR * altura;
+    if (!vazia && !dividir && (inteiro || tipo === 'atomo')) {
+      if (el.matches('.fim-secao') && levarRodapeComTexto(el)) return;
       passarParaProxima(el);
       return;
     }

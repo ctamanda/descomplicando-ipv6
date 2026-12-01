@@ -152,7 +152,8 @@ export function verificarViradaAtual(page: Page): Promise<Verificacao> {
             break;
           }
         }
-        if (pai.closest('.prosa--secao')) pedacos.push(n.data);
+        // cabeçalho de tabela repetido na página seguinte não conta duas vezes
+        if (pai.closest('.prosa--secao') && !pai.closest('[data-repetido]')) pedacos.push(n.data);
       }
     }
     return {
