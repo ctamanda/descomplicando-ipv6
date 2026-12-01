@@ -130,41 +130,5 @@ export function criarFolheador(livro: HTMLElement, texto: HTMLElement) {
     aoAcabar();
   }
 
-  /**
-   * Virada para trocar de página do site: a folha atual gira e, por baixo e no
-   * verso, aparece papel em branco, que fica na tela até a página nova chegar.
-   * Com `quantas` maior que 1, folheia várias de uma vez (aba distante).
-   */
-  function virarParaBranco(sentido: 1 | -1, atual: number, quantas = 1): Promise<void> {
-    const n = Math.min(4, Math.max(1, quantas));
-    const duracao = n > 1 ? 520 : DURACAO;
-    const passo = 105;
-    const folhas: HTMLElement[] = [];
-    if (geo.colunas === 2) {
-      const lado = sentido > 0 ? 'dir' : 'esq';
-      const outro = sentido > 0 ? 'esq' : 'dir';
-      for (let i = 0; i < n; i++) {
-        const frente = i === 0 ? face(lado, sentido > 0 ? 2 * atual + 1 : 2 * atual, sentido > 0 ? 1 : 0) : face(lado, null);
-        folhas.push(folha(lado, frente, face(outro, null)));
-      }
-      const fixa = face(outro, sentido > 0 ? 2 * atual : 2 * atual + 1, sentido > 0 ? 0 : 1);
-      abrirCamada(face(lado, null), fixa, ...[...folhas].reverse());
-      folhas.forEach((f, i) => girar(f, 0, sentido > 0 ? -180 : 180, i * passo, duracao));
-    } else {
-      for (let i = 0; i < n; i++) {
-        const frente = i === 0 && sentido > 0 ? face('inteira', atual) : face('inteira', null);
-        folhas.push(folha('inteira', frente, face('inteira', null)));
-      }
-      abrirCamada(...(sentido > 0 ? [face('inteira', null)] : []), ...[...folhas].reverse());
-      folhas.forEach((f, i) => girar(f, sentido > 0 ? 0 : -180, sentido > 0 ? -180 : 0, i * passo, duracao));
-    }
-    // Não esconde no fim: o papel em branco espera a página nova
-    const lote = animacoes;
-    animacoes = [];
-    return Promise.all(lote.map((a) => a.finished))
-      .then(() => {})
-      .catch(() => {});
-  }
-
-  return { preparar, virar, virarParaBranco, terminar };
+  return { preparar, virar, terminar };
 }

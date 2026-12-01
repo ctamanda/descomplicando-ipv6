@@ -1092,3 +1092,506 @@
     font-size: 1.3rem;
   }
 }
+
+/* ======================================================================
+   Clima de jogo: tela inicial com ícones ilustrados, card da questão com
+   placar, alternativas grandes e coloridas, retorno animado e resultado
+   comemorado. Cores só da logo (azul-marinho, verde, amarelo e um azul
+   mais claro), sempre com contraste legível.
+   ====================================================================== */
+
+/* ---------- Tela inicial ---------- */
+.quiz-pagina .quiz__icone {
+  width: 4.75rem;
+  height: 4.75rem;
+  margin-bottom: 1.1rem;
+  border-radius: 20px;
+}
+.quiz-pagina .quiz__icone svg {
+  width: 3.4rem;
+  height: 3.4rem;
+}
+.quiz-pagina .quiz__modo h2 {
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+}
+.quiz-pagina .quiz__melhor:not(:empty) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  align-self: flex-start;
+  margin: 0.5rem 0 1rem !important;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: var(--amarelo-fundo);
+  color: var(--amarelo-rotulo);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.quiz-pagina .quiz__melhor:not(:empty)::before {
+  content: '';
+  width: 1.05rem;
+  height: 1.05rem;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 3h10v4a5 5 0 0 1-10 0zM5 4h2v3a3 3 0 0 1-2-3zM19 4h-2v3a3 3 0 0 0 2-3zM10 14h4v3h3v3H7v-3h3z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 3h10v4a5 5 0 0 1-10 0zM5 4h2v3a3 3 0 0 1-2-3zM19 4h-2v3a3 3 0 0 0 2-3zM10 14h4v3h3v3H7v-3h3z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.quiz-pagina .botao-comecar {
+  align-self: stretch;
+  justify-content: center;
+  min-height: 3.5rem;
+  margin-top: auto;
+  font-size: 1.15rem;
+  border-radius: 16px;
+  transition: transform 120ms ease;
+}
+.quiz-pagina .botao-comecar:active {
+  transform: scale(0.97);
+}
+
+/* ---------- Card da questão e placar ---------- */
+.quiz-pagina .quiz-card {
+  padding: 1.25rem clamp(1rem, 3vw, 1.75rem) 1.5rem;
+  border: 1px solid var(--linha);
+  border-radius: 20px;
+  background: var(--pagina);
+  box-shadow: 0 8px 24px rgb(18 60 107 / 6%);
+}
+.placar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  margin-bottom: 0.6rem;
+}
+.placar__pontos {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.placar__numero {
+  display: inline-block;
+  min-width: 2ch;
+  color: var(--titulo);
+  font-family: var(--fonte-titulo);
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.placar__sequencia {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: var(--amarelo);
+  color: #0f2a4a;
+  font-size: 0.85rem;
+  font-weight: 800;
+  animation: sequencia-entra 300ms ease-out;
+}
+.placar__sequencia svg {
+  width: 1rem;
+  height: 1rem;
+}
+@keyframes sequencia-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Relógio do Desafio: anel pequeno (44 px), no canto superior direito, alinhado ao placar */
+.quiz-pagina .cronometro {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 0 0 auto;
+}
+.quiz-pagina .cronometro svg {
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  height: 44px;
+  transform: rotate(-90deg);
+}
+.quiz-pagina .cronometro circle {
+  fill: none;
+  stroke-width: 10;
+}
+.quiz-pagina .cronometro__anel {
+  stroke: var(--parte-1);
+  stroke-linecap: round;
+  transition: stroke 200ms;
+}
+.quiz-pagina .cronometro > span {
+  position: relative;
+  color: var(--titulo);
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.quiz-pagina .cronometro > small {
+  display: none;
+}
+.quiz-pagina .cronometro[data-faixa='amarelo'] .cronometro__anel {
+  stroke: var(--amarelo);
+}
+.quiz-pagina .cronometro[data-faixa='vermelho'] .cronometro__anel {
+  stroke: #d1382b;
+}
+.quiz-pagina .cronometro[data-faixa='amarelo'],
+.quiz-pagina .cronometro[data-faixa='vermelho'] {
+  animation: relogio-pulso 1s ease-in-out infinite;
+}
+@keyframes relogio-pulso {
+  50% {
+    transform: scale(1.08);
+  }
+}
+.quiz-pagina .quiz__enunciado-linha {
+  display: block;
+}
+
+/* ---------- Alternativas: blocos grandes e coloridos ---------- */
+.quiz-pagina .quiz__alternativas {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin-top: 1.1rem;
+}
+@media (min-width: 48rem) {
+  .quiz-pagina .quiz__alternativas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.quiz-pagina .alternativa {
+  --alt-fundo: #123c6b;
+  --alt-texto: #ffffff;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  height: 100%;
+  min-height: 72px;
+  padding: 0.85rem 1rem;
+  border: 0;
+  border-radius: 16px;
+  background: var(--alt-fundo);
+  color: var(--alt-texto);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  box-shadow: 0 4px 0 rgb(0 0 0 / 0.18);
+  transition:
+    transform 120ms ease,
+    opacity 200ms ease,
+    filter 150ms ease;
+}
+.quiz-pagina .alternativa--cor-1 {
+  --alt-fundo: #2fb36a;
+  --alt-texto: #08321b;
+}
+.quiz-pagina .alternativa--cor-2 {
+  --alt-fundo: #f2b705;
+  --alt-texto: #0f2a4a;
+}
+.quiz-pagina .alternativa--cor-3 {
+  --alt-fundo: #2f6db0;
+  --alt-texto: #ffffff;
+}
+.quiz-pagina .alternativa:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--alt-fundo);
+  filter: brightness(1.08);
+}
+.quiz-pagina .alternativa:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.quiz-pagina .alternativa:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
+.alternativa__forma {
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  opacity: 0.9;
+}
+.alternativa__forma svg {
+  width: 100%;
+  height: 100%;
+}
+.quiz-pagina .alternativa__letra {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.22);
+  color: inherit;
+}
+.quiz-pagina .alternativa--cor-1 .alternativa__letra,
+.quiz-pagina .alternativa--cor-2 .alternativa__letra {
+  background: rgb(255 255 255 / 0.4);
+}
+.quiz-pagina .alternativa__estado {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+/* Depois de responder: os outros blocos esmaecem; a certa pulsa e ganha o visto */
+.quiz-pagina .quiz__alternativas--respondida .alternativa:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+.quiz-pagina .quiz__alternativas--respondida .alternativa--correta:disabled,
+.quiz-pagina .quiz__alternativas--respondida .alternativa--errada:disabled {
+  opacity: 1;
+}
+.quiz-pagina .alternativa--correta {
+  border: 0;
+  background: var(--alt-fundo);
+  box-shadow:
+    0 0 0 4px var(--pagina),
+    0 0 0 7px #1f8a4d;
+  animation: alternativa-pulso 520ms ease-out 1;
+}
+.quiz-pagina .alternativa--correta .alternativa__letra {
+  background: rgb(255 255 255 / 0.4);
+  color: inherit;
+}
+.quiz-pagina .alternativa--correta .alternativa__estado {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+}
+.quiz-pagina .alternativa--errada {
+  border: 0;
+  background: var(--alt-fundo);
+  box-shadow:
+    0 0 0 4px var(--pagina),
+    0 0 0 7px #a8251b;
+  animation: alternativa-treme 300ms ease-in-out 1;
+}
+.quiz-pagina .alternativa--errada .alternativa__letra {
+  background: rgb(255 255 255 / 0.4);
+  color: inherit;
+}
+.quiz-pagina .alternativa--errada .alternativa__estado {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+}
+@keyframes alternativa-pulso {
+  40% {
+    transform: scale(1.04);
+  }
+}
+@keyframes alternativa-treme {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+/* ---------- Retorno: "Certo!" com +100, ou o erro, e a explicação ---------- */
+.quiz-pagina .quiz__retorno {
+  position: relative;
+  margin-top: 1.1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.quiz-pagina .quiz__veredito {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.6rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.quiz-pagina .quiz__veredito svg {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.quiz-pagina .quiz__retorno--certo .quiz__veredito {
+  color: var(--verde-rotulo);
+}
+.quiz-pagina .quiz__retorno--errado .quiz__veredito {
+  color: var(--erro);
+  font-size: 1.1rem;
+}
+.quiz__mais {
+  position: absolute;
+  top: -0.2rem;
+  left: 8.5rem;
+  color: var(--verde-rotulo);
+  font-family: var(--fonte-titulo);
+  font-size: 1.5rem;
+  font-weight: 600;
+  animation: mais-sobe 900ms ease-out forwards;
+}
+@keyframes mais-sobe {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+}
+.quiz__explicacao {
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--linha);
+  border-radius: 14px;
+  background: var(--azul-fundo);
+}
+.quiz__explicacao p {
+  margin: 0 0 0.6rem;
+}
+.quiz__explicacao p:last-child {
+  margin-bottom: 0;
+}
+.quiz__explicacao a {
+  font-weight: 700;
+}
+
+/* ---------- Resultado ---------- */
+.quiz-pagina .res {
+  position: relative;
+}
+.res__titulo {
+  margin: 0.25rem 0 1rem;
+  color: var(--titulo);
+  font-family: var(--fonte-titulo);
+  font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.quiz-pagina .res__nota strong {
+  font-family: var(--fonte-titulo);
+  font-size: 2.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.res__pontos {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--texto-2);
+  font-weight: 700;
+}
+.res__pontos strong {
+  color: var(--verde-rotulo);
+  font-size: 1.25rem;
+}
+.confete {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confete i {
+  position: absolute;
+  top: -12px;
+  left: var(--x);
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confete-cai var(--t) ease-in var(--a) forwards;
+}
+@keyframes confete-cai {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--d), 520px) rotate(var(--r));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placar__sequencia,
+  .quiz-pagina .alternativa--correta,
+  .quiz-pagina .alternativa--errada,
+  .quiz__mais,
+  .quiz-pagina .cronometro[data-faixa='amarelo'],
+  .quiz-pagina .cronometro[data-faixa='vermelho'] {
+    animation: none;
+  }
+  .quiz__mais {
+    opacity: 0;
+  }
+  .quiz-pagina .alternativa,
+  .quiz-pagina .botao-comecar {
+    transition: none;
+  }
+  .confete {
+    display: none;
+  }
+}
+
+/* Dentro do card da questão, o enunciado e as alternativas seguem o espaço do card */
+.quiz-pagina .quiz-card .quiz__enunciado-linha {
+  padding: 1.1rem 0 0;
+  border-radius: 0;
+  background: none;
+}
+.quiz-pagina .quiz-card .quiz__enunciado {
+  margin: 0;
+}
+.quiz-pagina .quiz-card .quiz__alternativas {
+  padding: 0;
+  background: none;
+}
+
+/* Resultado: a mensagem ("Mandou bem!") em destaque no alto do card */
+.quiz-pagina .res__cabeca {
+  grid-template-areas:
+    'chapeu chapeu'
+    'titulo titulo'
+    'anel faixa'
+    'anel mensagem'
+    'nota pontos';
+}
+.quiz-pagina .res__cabeca .res__titulo {
+  grid-area: titulo;
+  margin: 0 0 0.5rem;
+}
+.quiz-pagina .res__cabeca .res__pontos {
+  grid-area: pontos;
+  margin: 0;
+}
+@media (max-width: 47.99rem) {
+  .quiz-pagina .res__cabeca {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'chapeu' 'titulo' 'anel' 'nota' 'pontos' 'faixa' 'mensagem';
+    justify-items: center;
+    padding: 1.5rem 1.1rem;
+    text-align: center;
+  }
+  .quiz-pagina .res__cabeca .res__faixa {
+    justify-self: center;
+  }
+}
+/* No tema escuro, o bloco azul-marinho ganha um tom um pouco mais claro para não sumir no card */
+:root[data-theme='escuro'] .quiz-pagina .alternativa--cor-0 {
+  --alt-fundo: #1f5490;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='claro']) .quiz-pagina .alternativa--cor-0 {
+    --alt-fundo: #1f5490;
+  }
+}

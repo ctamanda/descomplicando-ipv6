@@ -68,7 +68,7 @@ test.describe('Quiz', () => {
     await page.locator('[data-iniciar="quiz"]').click();
     await expect(page.locator('[data-contador]')).toHaveText('Questão 1 de 15');
     await page.locator('.alternativa').first().click();
-    await expect(page.locator('[data-feedback]')).toContainText(/Certa!|Errada/);
+    await expect(page.locator('[data-feedback]')).toContainText(/Certo!|Errado/);
     await expect(page.locator('[data-feedback] a')).toContainText(/Revisar no manual: \d\.\d/);
     await page.locator('[data-avancar]').click();
     await responderQuizInteiro(page);
@@ -77,7 +77,7 @@ test.describe('Quiz', () => {
     await expect(resultado.locator('.anel-resultado strong')).toHaveText(/\d+%/);
     await expect(resultado.locator('.res__nota')).toContainText('de 15');
     await expect(resultado.locator('.res__mensagem')).not.toBeEmpty();
-    await expect(resultado.getByRole('button', { name: 'Refazer' })).toBeVisible();
+    await expect(resultado.getByRole('button', { name: 'Jogar de novo' })).toBeVisible();
     await expect(resultado.getByRole('button', { name: 'Voltar ao início do Quiz' })).toBeVisible();
     const salvo = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('quiz')));
     expect(salvo.length).toBeGreaterThan(0);
@@ -96,23 +96,73 @@ test.describe('Quiz', () => {
     await expect(page.locator('[data-contador]')).toHaveText('Questão 1 de 10');
     await expect(page.locator('[data-cronometro]')).toBeVisible();
     await expect(page.locator('[data-cronometro]')).toHaveAttribute('data-faixa', 'azul');
-    await page.clock.runFor(25_000);
+    // relógio pequeno: no máximo 44 px, número em 14 px, no alto à direita, alinhado ao placar
+    const relogio = (await page.locator('[data-cronometro]').boundingBox())!;
+    expect(relogio.width).toBeLessThanOrEqual(44);
+    expect(await page.locator('[data-segundos]').evaluate((el) => getComputedStyle(el).fontSize)).toBe('14px');
+    const placar = (await page.locator('.placar').boundingBox())!;
+    expect(Math.abs(relogio.x + relogio.width - (placar.x + placar.width))).toBeLessThanOrEqual(2);
+    await page.clock.runFor(30_000);
+    await expect(page.locator('[data-cronometro]')).toHaveAttribute('data-faixa', 'azul');
+    // nos últimos 5 segundos: amarelo e depois vermelho
+    await page.clock.runFor(10_500);
     await expect(page.locator('[data-cronometro]')).toHaveAttribute('data-faixa', 'amarelo');
-    await page.clock.runFor(16_000);
+    await page.clock.runFor(2_500);
     await expect(page.locator('[data-cronometro]')).toHaveAttribute('data-faixa', 'vermelho');
     // o tempo esgota: conta como erro (tempo esgotado) e avança sozinho
-    await page.clock.runFor(7_000);
+    await page.clock.runFor(5_000);
     await expect(page.locator('[data-contador]')).toHaveText('Questão 2 de 10');
     await expect(page.locator('.quiz__passo').first()).toHaveClass(/quiz__passo--tempo/);
     for (let i = 2; i <= 10; i++) {
       await expect(page.locator('[data-contador]')).toHaveText(`Questão ${i} de 10`);
       await page.locator('.alternativa:not([disabled])').first().click();
-      await expect(page.locator('[data-feedback]')).toContainText(/Certa!|Errada/);
+      await expect(page.locator('[data-feedback]')).toContainText(/Certo!|Errado/);
       await page.clock.runFor(700);
     }
     const resultado = page.locator('[data-tela="resultado"]');
     await expect(resultado).toBeVisible();
     await expect(resultado).toContainText('Sem resposta por tempo: 1');
-    await expect(resultado.getByRole('button', { name: 'Refazer' })).toBeVisible();
+    await expect(resultado.getByRole('button', { name: 'Jogar de novo' })).toBeVisible();
+  });
+
+  test('clima de jogo: alternativas grandes e coloridas, pontos e sequência de acertos', async ({ page }) => {
+    await page.locator('[data-iniciar="quiz"]').click();
+    const alternativas = page.locator('.alternativa');
+    expect(await alternativas.count()).toBe(4);
+    const caixas = await alternativas.evaluateAll((els) => els.map((e) => ({ ...e.getBoundingClientRect().toJSON(), fundo: getComputedStyle(e).backgroundColor, raio: getComputedStyle(e).borderTopLeftRadius })));
+    for (const c of caixas) {
+      expect(c.height).toBeGreaterThanOrEqual(72);
+      expect(c.raio).toBe('16px');
+    }
+    expect(new Set(caixas.map((c) => c.fundo)).size, 'quatro cores diferentes').toBe(4);
+    const computador = page.viewportSize()!.width >= 1024;
+    if (computador) {
+      // grade 2 x 2
+      expect(Math.abs(caixas[0].y - caixas[1].y)).toBeLessThanOrEqual(1);
+      expect(caixas[2].y).toBeGreaterThan(caixas[0].y + 10);
+    } else {
+      expect(caixas[1].y).toBeGreaterThan(caixas[0].y + 10);
+    }
+    await expect(page.locator('.alternativa__forma svg')).toHaveCount(4);
+    // três acertos seguidos: +100 cada e "3 seguidas!"
+    const correta = () =>
+      page.evaluate(() => {
+        const d = JSON.parse(document.getElementById('dados-quiz')!.textContent!);
+        const en = document.querySelector('[data-enunciado]')!.textContent;
+        return d.questoes.find((q: { enunciado: string }) => q.enunciado === en).correta as number;
+      });
+    for (let i = 1; i <= 3; i++) {
+      await page.locator(`.alternativa[data-original="${await correta()}"]`).click();
+      await expect(page.locator('[data-feedback]')).toContainText('Certo!');
+      await expect(page.locator('.quiz__mais')).toHaveText('+100');
+      await expect(page.locator('[data-pontos]')).toHaveText(String(i * 100));
+      await page.locator('[data-avancar]').click();
+    }
+    await expect(page.locator('[data-sequencia]')).toHaveText('3 seguidas!');
+    // um erro zera a sequência
+    await page.locator(`.alternativa:not([data-original="${await correta()}"])`).first().click();
+    await expect(page.locator('[data-feedback]')).toContainText('Errado');
+    await expect(page.locator('.alternativa--correta')).toHaveCount(1);
+    await expect(page.locator('[data-sequencia]')).toBeHidden();
   });
 });

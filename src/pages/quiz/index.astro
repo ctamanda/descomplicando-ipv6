@@ -22,7 +22,16 @@ const questoes = await getQuestoes();
           <div class="quiz__modos">
             <article class="quiz__modo">
               <div class="quiz__icone quiz__icone--quiz" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+                <!-- balão de pergunta com visto e quatro alternativas coloridas -->
+                <svg viewBox="0 0 64 64" width="64" height="64">
+                  <rect x="6" y="8" width="40" height="30" rx="9" fill="#123c6b" />
+                  <path d="M16 38l-2 9 10-9z" fill="#123c6b" />
+                  <path d="M16 23l6 6 12-12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+                  <rect x="34" y="34" width="11" height="11" rx="3" fill="#2fb36a" />
+                  <rect x="48" y="34" width="11" height="11" rx="3" fill="#f2b705" />
+                  <rect x="34" y="48" width="11" height="11" rx="3" fill="#2f6db0" />
+                  <rect x="48" y="48" width="11" height="11" rx="3" fill="#123c6b" />
+                </svg>
               </div>
               <h2>Quiz</h2>
               <p>{questoes.length >= 15 ? 15 : questoes.length} questões sorteadas de todas as partes, com feedback e explicação depois de cada resposta.</p>
@@ -32,11 +41,19 @@ const questoes = await getQuestoes();
                 <li>Sem relógio</li>
               </ul>
               <p class="quiz__melhor" data-melhor="quiz"></p>
-              <button type="button" class="botao-principal" data-iniciar="quiz">Começar Quiz</button>
+              <button type="button" class="botao-principal botao-comecar" data-iniciar="quiz" aria-label="Começar Quiz">Começar</button>
             </article>
             <article class="quiz__modo">
               <div class="quiz__icone quiz__icone--desafio" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 2M9.5 3h5M12 3v3" /></svg>
+                <!-- cronômetro com um raio -->
+                <svg viewBox="0 0 64 64" width="64" height="64">
+                  <rect x="25" y="4" width="14" height="6" rx="3" fill="#123c6b" />
+                  <rect x="29.5" y="9" width="5" height="6" fill="#123c6b" />
+                  <circle cx="32" cy="37" r="23" fill="#f2b705" />
+                  <circle cx="32" cy="37" r="17" fill="#fff" />
+                  <path d="M34 24l-9 15h7l-3 11 10-16h-7z" fill="#123c6b" />
+                  <circle cx="51" cy="18" r="5" fill="#2fb36a" />
+                </svg>
               </div>
               <h2>Desafio</h2>
               <p>Escolha a dificuldade e responda contra o relógio. As explicações ficam para o final.</p>
@@ -46,7 +63,7 @@ const questoes = await getQuestoes();
                 <label><input type="radio" name="dificuldade" value="dificil" /> <strong>Difícil</strong><span>20 questões · 20 s cada</span></label>
               </div>
               <p class="quiz__melhor" data-melhor-desafio></p>
-              <button type="button" class="botao-principal botao-principal--amarelo" data-iniciar="desafio">Começar Desafio</button>
+              <button type="button" class="botao-principal botao-principal--amarelo botao-comecar" data-iniciar="desafio" aria-label="Começar Desafio">Começar</button>
             </article>
           </div>
           <button type="button" class="botao-texto quiz__limpar" data-limpar hidden>Limpar melhores resultados</button>
@@ -62,7 +79,16 @@ const questoes = await getQuestoes();
           </div>
         </section>
 
-        <section data-tela="questao" hidden aria-label="Questão">
+        <section data-tela="questao" hidden aria-label="Questão" class="quiz-card">
+          <!-- Placar: pontos, sequência de acertos e (no Desafio) o relógio -->
+          <div class="placar">
+            <p class="placar__pontos"><span class="placar__numero" data-pontos>0</span> pontos</p>
+            <p class="placar__sequencia" data-sequencia aria-live="polite" hidden></p>
+            <div class="cronometro" data-cronometro hidden role="img" aria-label="Tempo restante">
+              <svg viewBox="0 0 104 104" aria-hidden="true"><circle class="cronometro__trilho" cx="52" cy="52" r="46" /><circle class="cronometro__anel" data-anel cx="52" cy="52" r="46" /></svg>
+              <span data-segundos>45</span>
+            </div>
+          </div>
           <div class="quiz__topo">
             <p class="quiz__contador" data-contador></p>
             <p class="quiz__parte" data-parte></p>
@@ -72,11 +98,6 @@ const questoes = await getQuestoes();
           <p class="quiz__legenda-passos" data-legenda-passos hidden>Acerto · erro · tempo esgotado · atual</p>
           <div class="quiz__enunciado-linha">
             <h2 class="quiz__enunciado" data-enunciado tabindex="-1"></h2>
-            <div class="cronometro" data-cronometro hidden role="img" aria-label="Tempo restante">
-              <svg viewBox="0 0 104 104" aria-hidden="true"><circle class="cronometro__trilho" cx="52" cy="52" r="46" /><circle class="cronometro__anel" data-anel cx="52" cy="52" r="46" /></svg>
-              <span data-segundos>45</span>
-              <small>segundos</small>
-            </div>
           </div>
           <ol class="quiz__alternativas" data-alternativas></ol>
           <div class="quiz__retorno" data-feedback aria-live="polite"></div>

@@ -50,6 +50,8 @@ function contrastesRuins(page: Page) {
   return page.evaluate(() => {
     const rgb = (c: string) => {
       const m = c.match(/[\d.]+/g)!.map(Number);
+      // color-mix() aparece como "color(srgb 0.93 0.94 0.95)", com valores de 0 a 1
+      if (c.startsWith('color(srgb')) return { r: m[0] * 255, g: m[1] * 255, b: m[2] * 255, a: m.length > 3 ? m[3] : 1 };
       return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
     };
     const lum = ({ r, g, b }: { r: number; g: number; b: number }) => {
