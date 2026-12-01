@@ -608,9 +608,11 @@ export function iniciarLivro() {
       g.amostras.push({ x: e.clientX, t: e.timeStamp });
       const origem = g.base + d;
       if (e.type === 'pointercancel') return void deslizar(origem, posicaoDa(atual));
-      const a = g.amostras[0];
+      // velocidade no fim do gesto (últimos 100 ms): um arraste lento que termina num peteleco conta
       const b = g.amostras[g.amostras.length - 1];
-      const velocidade = b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
+      const a = g.amostras.find((x) => x.t >= b.t - 100) ?? g.amostras[0];
+      // eventos no mesmo instante (gesto muito rápido): conta pelo menos um quadro de tela
+      const velocidade = (b.x - a.x) / Math.max(16, b.t - a.t);
       const longe = Math.abs(d) > largura * ARRASTE_VIRA;
       const rapido = Math.abs(velocidade) > GESTO_RAPIDO && Math.sign(velocidade) === Math.sign(d) && Math.abs(d) > 20;
       const temDestino = d < 0 ? atual < totalViradas() - 1 || !!proxima : atual > 0 || !!anterior;

@@ -116,7 +116,18 @@ for (const [nome, tela] of [
       await expect.poll(() => paginaVisivel(page)).toBe(2);
       await expect.poll(() => deslocamentoDaFaixa(page)).toBeCloseTo(-largura, 0);
       // gesto rápido e curto: vira também
-      await arrastar(page, 0.6, 0.45, { passos: 4, intervalo: 8 });
+      await expect.poll(() => deslocamentoDaFaixa(page)).toBeCloseTo(-largura, 0);
+      // (eventos enviados de uma vez, para o teste não depender da velocidade da máquina)
+      await page.evaluate(() => {
+        const alvo = document.querySelector('.pagina[data-visivel]')!;
+        const r = document.querySelector('[data-livro]')!.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        const base = { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 9, clientY: y };
+        const x = (f: number) => r.left + r.width * f;
+        alvo.dispatchEvent(new PointerEvent('pointerdown', { ...base, clientX: x(0.6) }));
+        for (const f of [0.56, 0.52, 0.48]) alvo.dispatchEvent(new PointerEvent('pointermove', { ...base, clientX: x(f) }));
+        alvo.dispatchEvent(new PointerEvent('pointerup', { ...base, clientX: x(0.45) }));
+      });
       await expect.poll(() => paginaVisivel(page)).toBe(3);
       // para a direita: volta
       await arrastar(page, 0.2, 0.7, { intervalo: 30 });
