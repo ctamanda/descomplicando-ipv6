@@ -633,6 +633,15 @@ export function iniciarLivro() {
     else if (x > 1 - BORDA_TOQUE) avancar();
     else barras.alternar();
   };
+  // O arraste é da página: o navegador não rola, não puxa para atualizar e não
+  // usa o gesto de voltar no histórico (deslizar para a direita)
+  livro.addEventListener(
+    'touchmove',
+    (e) => {
+      if (gesto?.modo === 'arraste' && e.cancelable) e.preventDefault();
+    },
+    { passive: false },
+  );
   livro.addEventListener('pointerup', fimDoGesto);
   livro.addEventListener('pointercancel', fimDoGesto);
 
