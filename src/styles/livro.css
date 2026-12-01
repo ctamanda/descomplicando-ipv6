@@ -565,21 +565,18 @@
 .capa-voo {
   position: fixed;
   z-index: 30;
+  /* a caixa fica no lugar final; o caminho desde a página inicial é feito com transform */
+  transform-origin: 0 0;
   perspective: 2400px;
   pointer-events: none;
-}
-.capa-voo__miolo {
-  position: absolute;
-  inset: 0;
-  border-radius: 3px 8px 8px 3px;
-  background: var(--pagina);
-  box-shadow: var(--sombra-livro);
+  will-change: transform;
 }
 .capa-voo__capa {
   position: absolute;
   inset: 0;
   transform-origin: left center;
   transform-style: preserve-3d;
+  will-change: transform;
 }
 .capa-voo__frente,
 .capa-voo__verso {
@@ -593,7 +590,8 @@
 }
 .capa-voo__frente {
   display: block;
-  object-fit: cover;
+  /* "fill": no primeiro quadro, a imagem fica idêntica à capa da página inicial */
+  object-fit: fill;
   box-shadow: var(--sombra-livro);
 }
 .capa-voo__verso {

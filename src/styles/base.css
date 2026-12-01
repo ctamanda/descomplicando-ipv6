@@ -611,6 +611,17 @@ li:has(> .marcar-lida:focus-visible) .marcador {
 ::view-transition-new(livro-pagina) {
   animation: papel-entra 300ms 130ms ease-out both;
 }
+/* Abrindo pela capa (index.astro): a animação é a própria capa (capa.ts); a
+   troca de página acontece na hora, sem transição por cima dela */
+:root[data-sem-transicao]::view-transition-group(*),
+:root[data-sem-transicao]::view-transition-old(*),
+:root[data-sem-transicao]::view-transition-new(*) {
+  animation: none !important;
+}
+:root[data-sem-transicao]::view-transition-old(*) {
+  display: none;
+}
+
 /* Troca de página do livro pelas setas (livro.ts, data-deslize): a página nova
    entra deslizando para o lado enquanto a antiga sai, com uma sombra leve.
    As duas aparecem o tempo todo: nunca há página em branco. */

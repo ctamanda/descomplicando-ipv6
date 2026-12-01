@@ -129,7 +129,7 @@ const etapas = [
 <script>
   import { navigate } from 'astro:transitions/client';
   import { lerLidas } from '../scripts/lidas';
-  import { pedirAberturaDaCapa } from '../scripts/capa';
+  import { capaJaAbriu, pedirAberturaDaCapa } from '../scripts/capa';
 
   const SEM_ANIMACAO = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -176,11 +176,24 @@ const etapas = [
         e.preventDefault();
         if (abrindo) return;
         abrindo = true;
-        if (!SEM_ANIMACAO.matches) {
-          const r = frente.getBoundingClientRect();
+        // a capa abre animada uma vez por visita; depois o livro abre direto
+        if (!SEM_ANIMACAO.matches && !capaJaAbriu()) {
+          // fecha a capa entreaberta pelo mouse antes de medir: o voo parte da capa reta
+          raiz.classList.add('capa--abrindo');
+          const r = (frente.parentElement ?? frente).getBoundingClientRect();
           const img = frente.querySelector('img');
           pedirAberturaDaCapa({ x: r.left, y: r.top, w: r.width, h: r.height, src: img?.currentSrc || img?.src || '' });
-          raiz.classList.add('capa--abrindo');
+          // a animação é a própria capa: sem a transição de página por cima dela
+          document.addEventListener(
+            'astro:before-swap',
+            (ev) => {
+              ev.newDocument.documentElement.dataset.semTransicao = '';
+              const tirar = () => delete document.documentElement.dataset.semTransicao;
+              if (ev.viewTransition) ev.viewTransition.finished.then(tirar, tirar);
+              else tirar();
+            },
+            { once: true },
+          );
         }
         navigate(link.href);
       });

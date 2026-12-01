@@ -218,3 +218,46 @@ test.describe('celular deitado: o livro com uma página por vez', () => {
     await page.screenshot({ path: `${PASTA_CAPTURAS}/3-5-deitado.png` });
   });
 });
+
+test.describe('capa no celular', () => {
+  for (const largura of [320, 390, 430]) {
+    test(`a capa fechada fica centralizada e inteira em ${largura} px`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 844 });
+      await page.goto('./');
+      await page.waitForLoadState('networkidle');
+      const capa = (await page.locator('.capa__frente').boundingBox())!;
+      const cab = (await page.locator('.cabecalho').boundingBox())!;
+      expect(capa.x).toBeGreaterThanOrEqual(0);
+      expect(capa.x + capa.width).toBeLessThanOrEqual(largura);
+      expect(capa.y).toBeGreaterThanOrEqual(cab.y + cab.height);
+      expect(Math.abs(capa.x + capa.width / 2 - largura / 2)).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test('ao tocar, a capa abre girando e revela a leitura; recarregar não repete', async ({ page }) => {
+    const erros = coletarErros(page);
+    await page.setViewportSize(EM_PE);
+    await page.goto('./');
+    await page.waitForLoadState('networkidle');
+    await page.locator('.capa__frente').click();
+    await expect(page.locator('.capa-voo')).toHaveCount(1, { timeout: 3_000 });
+    // só transform e opacity: a caixa da capa não muda de tamanho durante o voo
+    const animadas = await page.evaluate(() =>
+      document.getAnimations().flatMap((a) => ((a.effect as KeyframeEffect).getKeyframes?.() ?? []).flatMap((k) => Object.keys(k))),
+    );
+    for (const prop of animadas) expect(['transform', 'opacity', 'offset', 'easing', 'composite', 'computedOffset']).toContain(prop);
+    await expect(page.locator('.capa-voo')).toHaveCount(0, { timeout: 4_000 });
+    await expect(page.locator('[data-livro]')).toHaveAttribute('data-corrido', '');
+    await expect(page.locator('.cabecalho')).toBeVisible();
+    await page.reload();
+    await esperarLivro(page);
+    await expect(page.locator('.capa-voo')).toHaveCount(0);
+    // voltar à capa e abrir de novo, na mesma visita: entra direto
+    await page.goto('./');
+    await page.locator('.capa__frente').click();
+    await page.waitForURL(/manual/);
+    await page.waitForTimeout(200);
+    expect(await page.locator('.capa-voo').count()).toBe(0);
+    expect(erros).toEqual([]);
+  });
+});
