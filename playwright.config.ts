@@ -6,6 +6,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const BASE_URL = process.env.BASE_URL || 'http://localhost:4321/descomplicando-ipv6/';
 const externo = !!process.env.BASE_URL;
+// Chromium já instalado na máquina (opcional): PW_CHROMIUM=/caminho/do/chrome npm run test:e2e
+const chromium = process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {};
+const iphone13 = devices['iPhone 13'];
 
 export default defineConfig({
   testDir: 'tests',
@@ -27,15 +30,25 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop-1920',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 } },
+      use: { ...devices['Desktop Chrome'], ...chromium, viewport: { width: 1920, height: 1080 } },
+      testIgnore: 'celular.spec.ts',
     },
     {
       name: 'desktop-1366',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 768 } },
+      use: { ...devices['Desktop Chrome'], ...chromium, viewport: { width: 1366, height: 768 } },
+      testIgnore: 'celular.spec.ts',
     },
     {
       name: 'iphone-13',
-      use: { ...devices['iPhone 13'] },
+      use: { ...iphone13 },
+      testIgnore: 'celular.spec.ts',
+    },
+    {
+      // Leitor no celular (tests/celular.spec.ts): o iPhone 13 simulado no Chromium,
+      // em pé (390 x 844) e deitado (844 x 390), com toque
+      name: 'iphone-13-chromium',
+      use: { ...iphone13, ...chromium, browserName: 'chromium', defaultBrowserType: 'chromium' },
+      testMatch: 'celular.spec.ts',
     },
   ],
   webServer: externo
