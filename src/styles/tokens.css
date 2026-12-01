@@ -105,3 +105,87 @@
   --numero-decorativo: var(--azul-claro);
   color-scheme: dark;
 }
+
+/*
+ * Cor de cada parte do manual: tons do azul, do verde e do amarelo da logo,
+ * alternados. Para cada parte: a cor de destaque (faixas, barras, selos), a cor
+ * do texto escrito sobre ela (-sobre) e a cor para texto sobre o papel (-texto),
+ * todas com contraste legível. Quem usa lê --parte, --parte-sobre e --parte-texto,
+ * definidos pelo atributo data-cor-parte="N" (ou .cor-parte-N).
+ */
+:root {
+  --parte-1: #123c6b;
+  --parte-1-sobre: #ffffff;
+  --parte-1-texto: #123c6b;
+  --parte-2: #2fb36a;
+  --parte-2-sobre: #08321b;
+  --parte-2-texto: #1a6e3f;
+  --parte-3: #f2b705;
+  --parte-3-sobre: #0f2a4a;
+  --parte-3-texto: #6f5200;
+  --parte-4: #2f6db0;
+  --parte-4-sobre: #ffffff;
+  --parte-4-texto: #1b4f8a;
+  --parte-5: #1a6e3f;
+  --parte-5-sobre: #ffffff;
+  --parte-5-texto: #1a6e3f;
+  --parte-6: #8a6500;
+  --parte-6-sobre: #ffffff;
+  --parte-6-texto: #6f5200;
+
+  --parte: var(--azul);
+  --parte-sobre: #ffffff;
+  --parte-texto: var(--titulo);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='claro']) {
+    --parte-1: #8fb4dd;
+    --parte-1-sobre: #0f2a4a;
+    --parte-1-texto: #b9d2ee;
+    --parte-2: #2fb36a;
+    --parte-2-sobre: #08321b;
+    --parte-2-texto: #7fdca8;
+    --parte-3: #f2b705;
+    --parte-3-sobre: #0f2a4a;
+    --parte-3-texto: #f5cd52;
+    --parte-4: #a9c8ea;
+    --parte-4-sobre: #0f2a4a;
+    --parte-4-texto: #a9c8ea;
+    --parte-5: #7fdca8;
+    --parte-5-sobre: #08321b;
+    --parte-5-texto: #7fdca8;
+    --parte-6: #f5cd52;
+    --parte-6-sobre: #0f2a4a;
+    --parte-6-texto: #f5cd52;
+    --parte: var(--azul-claro);
+    --parte-sobre: #0f2a4a;
+  }
+}
+:root[data-theme='escuro'] {
+  --parte-1: #8fb4dd;
+  --parte-1-sobre: #0f2a4a;
+  --parte-1-texto: #b9d2ee;
+  --parte-2: #2fb36a;
+  --parte-2-sobre: #08321b;
+  --parte-2-texto: #7fdca8;
+  --parte-3: #f2b705;
+  --parte-3-sobre: #0f2a4a;
+  --parte-3-texto: #f5cd52;
+  --parte-4: #a9c8ea;
+  --parte-4-sobre: #0f2a4a;
+  --parte-4-texto: #a9c8ea;
+  --parte-5: #7fdca8;
+  --parte-5-sobre: #08321b;
+  --parte-5-texto: #7fdca8;
+  --parte-6: #f5cd52;
+  --parte-6-sobre: #0f2a4a;
+  --parte-6-texto: #f5cd52;
+  --parte: var(--azul-claro);
+  --parte-sobre: #0f2a4a;
+}
+[data-cor-parte='1'], .cor-parte-1 { --parte: var(--parte-1); --parte-sobre: var(--parte-1-sobre); --parte-texto: var(--parte-1-texto); }
+[data-cor-parte='2'], .cor-parte-2 { --parte: var(--parte-2); --parte-sobre: var(--parte-2-sobre); --parte-texto: var(--parte-2-texto); }
+[data-cor-parte='3'], .cor-parte-3 { --parte: var(--parte-3); --parte-sobre: var(--parte-3-sobre); --parte-texto: var(--parte-3-texto); }
+[data-cor-parte='4'], .cor-parte-4 { --parte: var(--parte-4); --parte-sobre: var(--parte-4-sobre); --parte-texto: var(--parte-4-texto); }
+[data-cor-parte='5'], .cor-parte-5 { --parte: var(--parte-5); --parte-sobre: var(--parte-5-sobre); --parte-texto: var(--parte-5-texto); }
+[data-cor-parte='6'], .cor-parte-6 { --parte: var(--parte-6); --parte-sobre: var(--parte-6-sobre); --parte-texto: var(--parte-6-texto); }

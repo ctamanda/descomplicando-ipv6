@@ -30,7 +30,7 @@ test.describe('Quiz', () => {
     await esperarLivro(page);
   });
 
-  test('usa a moldura do leitor: Sumário, indicador e setas, sem régua e sem "Voltar ao manual"', async ({ page }) => {
+  test('usa a moldura do leitor: indicador e setas, sem régua e sem "Voltar ao manual"', async ({ page }) => {
     await expect(page.locator('[data-livro]')).toHaveAttribute('data-modo', 'rolagem');
     await expect(page.locator('[data-status]')).toContainText('Quiz');
     await expect(page.getByText('Voltar ao manual')).toHaveCount(0);

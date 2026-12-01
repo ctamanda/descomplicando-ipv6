@@ -448,17 +448,28 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
       el = ultimoElemento(el);
     }
     let cont: HTMLElement | null = null;
+    // o rodapé (com a margem de cima) e o que for junto precisam caber numa página nova
+    const cs = getComputedStyle(rodape);
+    const alturaRodape = rodape.getBoundingClientRect().height + (parseFloat(cs.marginTop) || 0) + 24;
     const linhas = el && el.matches('p, li') && !el.matches(PRESOS_AO_SEGUINTE) ? linhasDe(el as HTMLElement) : [];
-    if (linhas.length >= 2 * MIN_LINHAS) cont = cortarNaLinha(el as HTMLElement, linhas, linhas.length - MIN_LINHAS);
+    const ultimas = linhas.length >= 2 * MIN_LINHAS ? linhas[linhas.length - 1].base - linhas[linhas.length - MIN_LINHAS].topo : 0;
+    if (ultimas && ultimas + alturaRodape <= altura) cont = cortarNaLinha(el as HTMLElement, linhas, linhas.length - MIN_LINHAS);
     if (!cont) {
       // sem linhas para levar: uma caixa pequena no fim vai inteira, junto com o rodapé
       const ultimo = bloco ?? el;
-      if (!ultimo || ultimo.getBoundingClientRect().height > 0.4 * altura || !ultimo.previousElementSibling) return false;
+      if (!ultimo || !ultimo.previousElementSibling) return false;
+      const h = ultimo.getBoundingClientRect().height;
+      if (h > 0.4 * altura || h + alturaRodape > altura) return false;
       const ate = cadeia.indexOf(ultimo);
       cadeia.length = ate < 0 ? cadeia.length : ate;
-      ultimo.remove();
-      cont = ultimo as HTMLElement;
     }
+    // Para desfazer, se não couber: onde estava o que vai junto
+    const dividido = !!cont;
+    const levado = (cont ?? bloco ?? el) as HTMLElement;
+    const paiOriginal = levado.parentNode;
+    const seguinteOriginal = levado.nextSibling;
+    const atuaisAntes = [...atuais];
+    if (!dividido) levado.remove();
     rodape.remove();
     novaPagina();
     // a mesma cadeia de contêineres continua na página nova, com as linhas dentro
@@ -468,9 +479,20 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
       destino.append(copia);
       destino = copia;
     }
-    destino.append(cont);
+    destino.append(levado);
     paginaAtual().append(rodape);
-    return true;
+    if (cabe()) return true;
+
+    // Não coube (margens maiores que o previsto): desfaz tudo e o rodapé vai sozinho
+    const nova = paginaAtual();
+    rodape.remove();
+    if (dividido) mesclarInline(el!, levado);
+    else paiOriginal?.insertBefore(levado, seguinteOriginal);
+    (el as HTMLElement | null)?.normalize();
+    nova.remove();
+    paginas.pop();
+    atuais.splice(0, atuais.length, ...atuaisAntes);
+    return false;
   }
 
   function colocar(no: Node) {

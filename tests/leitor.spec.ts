@@ -23,7 +23,8 @@ test('o manual tem 40 seções', () => {
 
 test.describe('nada cortado e conteúdo completo', () => {
   for (const secao of secoes) {
-    test(`${secao.numero} ${secao.titulo}`, async ({ page }) => {
+    test(`${secao.numero} ${secao.titulo}`, async ({ page }, info) => {
+      test.skip(ehCelular(info.project.name), 'no celular a leitura é corrida (celular.spec.ts)');
       await semMovimento(page);
       await irParaSecao(page, secao.url);
 
@@ -56,106 +57,39 @@ test.describe('nada cortado e conteúdo completo', () => {
   }
 });
 
-test.describe('barra de páginas', () => {
-  test('no computador, o arraste muda a página durante o movimento e o clique na trilha leva à página', async ({ page }, info) => {
+test.describe('barra inferior', () => {
+  test('no computador, sem barra de páginas: indicador à esquerda, setas à direita e linha de progresso no alto do livro', async ({ page }, info) => {
     test.skip(ehCelular(info.project.name), 'só no computador');
     await semMovimento(page);
     await irParaSecao(page, 'manual/parte-3/3-8-endereco-link-local-por-que-toda-interface-tem-um/');
-    const regua = page.locator('[data-regua]');
-    await expect(regua).toBeVisible();
-    expect(await regua.getAttribute('type')).toBe('range');
-    expect(await regua.getAttribute('min')).toBe('1');
-    expect(await regua.getAttribute('step')).toBe('1');
-    expect(await regua.getAttribute('title')).toBeNull();
-    const total = Number(await regua.getAttribute('max'));
-    expect(total).toBe(await page.locator('.pagina').count());
-    expect(total).toBeGreaterThan(3);
+    expect(await page.locator('[data-regua], input[type="range"]').count(), 'sem controle deslizante').toBe(0);
+    await expect(page.locator('.controles__sumario')).toBeHidden();
+    const status = (await page.locator('[data-status]').boundingBox())!;
+    const setas = (await page.locator('.controles__setas').boundingBox())!;
+    const largura = page.viewportSize()!.width;
+    expect(status.x).toBeLessThan(largura / 3);
+    expect(setas.x + setas.width).toBeGreaterThan(largura - largura / 6);
+    await expect(page.locator('[data-status-paginas]')).toHaveText(/^pág\. 1 de \d+$/);
 
-    const status = page.locator('[data-status-paginas]');
-    await expect(status).toHaveText(`pág. 1 de ${total}`);
-    const caixa = (await regua.boundingBox())!;
-    const y = caixa.y + caixa.height / 2;
-    // ponto (thumb) no começo da trilha
-    await page.mouse.move(caixa.x + 7, y);
-    await page.mouse.down();
-    const vistas = new Set<string>();
-    for (let i = 1; i <= 10; i++) {
-      await page.mouse.move(caixa.x + 7 + ((caixa.width - 14) * i) / 10, y, { steps: 2 });
-      vistas.add(await status.textContent() as string);
-    }
-    // ainda com o botão pressionado, a página já mudou
-    const visivelDurante = await page.locator('.pagina[data-visivel]').first().getAttribute('data-pagina');
-    expect(Number(visivelDurante)).toBeGreaterThan(1);
-    expect(vistas.size, 'o indicador mudou várias vezes durante o arraste').toBeGreaterThan(2);
-    await page.mouse.up();
-    await expect(status).toHaveText(`pág. ${total} de ${total}`);
-
-    // clique na trilha, a 1/4: vai para a página correspondente
-    const alvo = 1 + Math.round(0.25 * (total - 1));
-    const x = caixa.x + 7 + (caixa.width - 14) * ((alvo - 1) / (total - 1));
-    await page.mouse.click(x, y);
-    await expect(status).toHaveText(`pág. ${alvo} de ${total}`);
-    const visiveis = await page.locator('.pagina[data-visivel]').evaluateAll((ps) => ps.map((p) => Number((p as HTMLElement).dataset.pagina)));
-    expect(visiveis).toContain(alvo);
-
-    // setas do teclado com a régua em foco
-    await regua.focus();
+    // linha de 3 px no topo da moldura, na cor da parte, que avança com as páginas
+    const linha = page.locator('.livro__progresso');
+    const caixa = (await linha.boundingBox())!;
+    const livro = (await page.locator('[data-livro]').boundingBox())!;
+    expect(caixa.height).toBe(3);
+    expect(Math.abs(caixa.y - livro.y)).toBeLessThanOrEqual(1);
+    const fracao = () => page.locator('[data-progresso]').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--fracao')));
+    const antes = await fracao();
     await page.keyboard.press('ArrowRight');
-    await expect(status).toHaveText(`pág. ${alvo + 1} de ${total}`);
-  });
-
-  test('no celular, a barra de páginas não aparece e a barra inferior fica numa linha', async ({ page }, info) => {
-    test.skip(!ehCelular(info.project.name), 'só no celular');
-    await irParaSecao(page, SECAO_COMUM);
-    const regua = page.locator('[data-regua]');
-    if (await regua.count()) {
-      expect(await regua.evaluate((el) => getComputedStyle(el).display)).toBe('none');
-    }
-    const alturas = await page.locator('[data-controles] > *:visible').evaluateAll((els) =>
-      els.map((e) => {
-        const r = e.getBoundingClientRect();
-        return Math.round(r.top + r.height / 2);
-      }),
-    );
-    expect(Math.max(...alturas) - Math.min(...alturas), 'Sumário, indicador e setas na mesma linha').toBeLessThanOrEqual(4);
-    await expect(page.locator('.controles__sumario')).toBeVisible();
-    await expect(page.locator('[data-virar="anterior"]')).toBeVisible();
-    await expect(page.locator('[data-virar="proxima"]')).toBeVisible();
+    await expect.poll(fracao).toBeGreaterThan(antes);
+    await page.keyboard.press('End');
+    await expect.poll(fracao).toBe(1);
+    expect(await page.locator('[data-progresso]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(242, 183, 5)');
   });
 });
 
 test.describe('virar páginas', () => {
-  test('no celular, deslizar para a esquerda avança e para a direita volta', async ({ page }, info) => {
-    test.skip(!ehCelular(info.project.name), 'só no celular');
-    await semMovimento(page);
-    await irParaSecao(page, SECAO_COMUM);
-    const status = page.locator('[data-status-paginas]');
-    await expect(status).toContainText('pág. 1 de');
-    const deslizar = (de: number, para: number) =>
-      page.evaluate(
-        ([de, para]) => {
-          const alvo = document.querySelector('.pagina[data-visivel]')!;
-          const r = alvo.getBoundingClientRect();
-          const y = r.top + r.height / 2;
-          const base = { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 7 };
-          alvo.dispatchEvent(new PointerEvent('pointerdown', { ...base, clientX: de, clientY: y }));
-          alvo.dispatchEvent(new PointerEvent('pointermove', { ...base, clientX: (de + para) / 2, clientY: y }));
-          alvo.dispatchEvent(new PointerEvent('pointerup', { ...base, clientX: para, clientY: y }));
-        },
-        [de, para],
-      );
-    await deslizar(320, 80);
-    await expect(status).toContainText('pág. 2 de');
-    await deslizar(320, 80);
-    await expect(status).toContainText('pág. 3 de');
-    await deslizar(80, 320);
-    await expect(status).toContainText('pág. 2 de');
-    // movimento curto (abaixo do limiar) não vira
-    await deslizar(200, 180);
-    await expect(status).toContainText('pág. 2 de');
-  });
-
-  test('do fim de uma seção, a próxima seta leva à primeira página da seção seguinte, e voltar leva à última da anterior', async ({ page }) => {
+  test('do fim de uma seção, a próxima seta leva à primeira página da seção seguinte, e voltar leva à última da anterior', async ({ page }, info) => {
+    test.skip(ehCelular(info.project.name), 'no celular a leitura é corrida (celular.spec.ts)');
     await semMovimento(page);
     await irParaSecao(page, SECAO_COMUM);
     await page.keyboard.press('End');

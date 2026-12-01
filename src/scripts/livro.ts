@@ -1,56 +1,46 @@
 /**
- * O leitor em forma de livro.
+ * O leitor do manual.
  *
- * Modo "paginado" (seções, sumário, glossário...): o conteúdo é distribuído em
- * páginas de verdade (paginador.ts) com a altura medida da área de leitura.
- * Computador (1024 px ou mais): duas páginas lado a lado. Celular e tablet: uma.
+ * Modo "paginado" (seções, sumário, glossário...):
+ *  - computador (1024 px ou mais): duas páginas lado a lado, como um livro aberto;
+ *  - tablet (768 a 1023 px): uma página por vez;
+ *  - celular (menos de 768 px): leitura corrida, com rolagem vertical, uma seção
+ *    por vez (modo "corrido"), com cabeçalho e barra inferior sempre à vista.
+ *  As páginas são calculadas por paginador.ts com a altura medida da área de leitura.
  *
  * Modo "rolagem" (Quiz e Exercícios): a mesma moldura, mas a área de conteúdo
  * rola na vertical; as setas levam à página anterior e à seguinte do livro.
- *
- * Celular lendo (LEITOR_CELULAR): a página ocupa a tela inteira e as barras
- * ficam escondidas (barras.ts). A página acompanha o dedo no arraste; tocar
- * nas bordas vira a página e tocar no centro mostra ou esconde as barras.
  */
 import { prefetch } from 'astro:prefetch';
 import { navigate } from 'astro:transitions/client';
 import { criarFolheador } from './folhear';
 import { juntar, numerarListas, paginar } from './paginador';
-import { abrirCapaSePedido, descartarAberturaDaCapa } from './capa';
-import { criarBarras } from './barras';
+import { abrirCapaSePedido } from './capa';
 
 const COMPUTADOR = window.matchMedia('(min-width: 64rem)');
+/** Celular: leitura corrida (mesmo critério de livro.css). */
+const CELULAR = window.matchMedia('(max-width: 47.99rem)');
 const SEM_ANIMACAO = window.matchMedia('(prefers-reduced-motion: reduce)');
 export const ULTIMA_PAGINA = '#ultima-pagina';
 export const CONTINUAR = '#continuar';
 const CHAVE_POSICAO = 'ipv6:posicao';
-const LIMIAR_DESLIZE = 50; // px na horizontal para virar a página com o dedo
-/** Celular (menos de 768 px) ou celular deitado: mesmo critério de livro.css. */
-const LEITOR_CELULAR = window.matchMedia(
-  'screen and (max-width: 47.99rem), screen and (pointer: coarse) and (max-height: 30rem)',
-);
-const ARRASTE_VIRA = 0.25; // fração da largura que vira a página ao soltar
-const GESTO_RAPIDO = 0.45; // px/ms: um gesto rápido vira mesmo com arraste curto
-const BORDA_TOQUE = 0.25; // fração da largura, de cada lado, em que o toque vira a página
-const DESLIZE_MS = 280;
-/** Toques nestes elementos são deles (links, botões, gabaritos, termos do glossário). */
-const INTERATIVOS = 'a[href], button, input, textarea, select, label, summary, [contenteditable], [role="button"]';
+const CHAVE_ROLAGEM = 'ipv6:rolagem';
+const LIMIAR_DESLIZE = 50; // px na horizontal para virar a página com o dedo (tablet)
+const DESLIZE_MS = 250;
+/** Blocos que surgem com um fade ao entrar na tela, na leitura corrida. */
+const SURGEM = '.bloco, .figura, figure, .tabela, pre';
 
-/** Celular lendo um livro paginado: página em tela cheia e barras escondidas. */
-function leitorCelular() {
-  return LEITOR_CELULAR.matches && !!document.querySelector('.livro[data-modo="paginado"]');
-}
-
-function lerPosicao(): { caminho: string; caractere: number } | null {
+type Salvo<T> = { caminho: string } & T;
+function ler<T>(chave: string): Salvo<T> | null {
   try {
-    return JSON.parse(localStorage.getItem(CHAVE_POSICAO) ?? 'null');
+    return JSON.parse(localStorage.getItem(chave) ?? 'null');
   } catch {
     return null;
   }
 }
-function gravarPosicao(caminho: string, caractere: number) {
+function gravar(chave: string, valor: object) {
   try {
-    localStorage.setItem(CHAVE_POSICAO, JSON.stringify({ caminho, caractere }));
+    localStorage.setItem(chave, JSON.stringify(valor));
   } catch {
     /* sem armazenamento: a posição vale só nesta visita */
   }
@@ -66,10 +56,7 @@ export function ajustarAltura() {
   const vv = window.visualViewport;
   if (vv && vv.scale > 1.05) return; // ampliado com os dedos: não repagina
   const alturaTela = vv?.height ?? window.innerHeight;
-  // no celular lendo, o cabeçalho fica por cima da página (livro.css): não desconta
-  const cabecalho = leitorCelular()
-    ? 0
-    : (document.querySelector<HTMLElement>('.cabecalho')?.getBoundingClientRect().height ?? 56);
+  const cabecalho = document.querySelector<HTMLElement>('.cabecalho')?.getBoundingClientRect().height ?? 56;
   const valor = `${Math.floor(alturaTela - cabecalho)}px`;
   const raiz = document.documentElement;
   if (raiz.style.getPropertyValue('--altura-leitura') !== valor) raiz.style.setProperty('--altura-leitura', valor);
@@ -116,11 +103,11 @@ export function iniciarLivro() {
   if (!livro || !texto || !controles || livro.dataset.iniciado) return;
   livro.dataset.iniciado = 'true';
 
-  const regua = controles.querySelector<HTMLInputElement>('[data-regua]')!;
   const statusParte = controles.querySelector<HTMLElement>('[data-status-parte]')!;
   const statusPaginas = controles.querySelector<HTMLElement>('[data-status-paginas]')!;
   const btnAnt = controles.querySelector<HTMLButtonElement>('[data-virar="anterior"]')!;
   const btnProx = controles.querySelector<HTMLButtonElement>('[data-virar="proxima"]')!;
+  const barraProgresso = livro.querySelector<HTMLElement>('[data-progresso]');
   const { anterior, anteriorTitulo, proxima, proximaTitulo } = livro.dataset;
 
   statusParte.hidden = !livro.dataset.parte;
@@ -133,22 +120,21 @@ export function iniciarLivro() {
   const ciclo = new AbortController();
   const { signal } = ciclo;
   document.addEventListener('astro:before-swap', () => ciclo.abort(), { once: true });
-  // Lido antes de paginar: a primeira diagramação já grava a página 1
-  const posicaoSalva = lerPosicao();
+  // Lidos antes de diagramar: a primeira diagramação já grava a página 1
+  const posicaoSalva = ler<{ caractere: number }>(CHAVE_POSICAO);
+  const rolagemSalva = ler<{ y: number }>(CHAVE_ROLAGEM);
   const hashInicial = decodeURIComponent(location.hash);
+
+  /** Linha de progresso (0 a 1) no alto da moldura. */
+  function progresso(fracao: number) {
+    barraProgresso?.style.setProperty('--fracao', String(Math.min(1, Math.max(0, fracao))));
+  }
 
   // Links para outras páginas do livro (sumário, abas, Anterior/Próxima)
   let navegando = false;
-  function irParaPaginaDoSite(href: string, aoComecar?: (e: Event & { loader: () => Promise<void> }) => void) {
+  function irParaPaginaDoSite(href: string) {
     if (navegando) return;
     navegando = true;
-    if (aoComecar) {
-      document.addEventListener(
-        'astro:before-preparation',
-        (e) => aoComecar(e as Event & { loader: () => Promise<void> }),
-        { once: true, signal },
-      );
-    }
     navigate(href);
   }
 
@@ -170,14 +156,15 @@ export function iniciarLivro() {
   const numEsq = livro.querySelector<HTMLElement>('[data-num-esq]')!;
   const numDir = livro.querySelector<HTMLElement>('[data-num-dir]')!;
 
-  // O conteúdo sai do texto para um contêiner fora da tela; as páginas ficam numa faixa
+  numerarListas(texto);
+  // No modo paginado, o conteúdo sai do texto para `fonte` (fora da tela) e as
+  // páginas ficam numa faixa; no modo corrido, ele fica no texto, em fluxo normal.
   const fonte = document.createElement('div');
-  while (texto.firstChild) fonte.append(texto.firstChild);
-  numerarListas(fonte);
   const faixa = document.createElement('div');
   faixa.className = 'livro__faixa';
-  texto.append(faixa);
 
+  let corrido = false;
+  let paginado = false;
   let colunas = 1;
   let largura = 0; // de uma página, px
   let altura = 0;
@@ -186,13 +173,11 @@ export function iniciarLivro() {
   let atual = 0; // índice da virada (par de páginas no computador)
   let medidasFeitas = '';
   const estadoDetalhes = new WeakMap<HTMLDetailsElement, boolean>();
+  // A posição só é gravada depois de o leitor chegar onde a pessoa parou
+  let podeGravar = false;
 
   const totalViradas = () => Math.max(1, Math.ceil(paginas.length / colunas));
   const folheador = criarFolheador(livro, texto);
-  const barras = criarBarras(signal);
-  // A posição só é gravada depois de o leitor chegar onde a pessoa parou
-  let podeGravar = false;
-  let cancelarArraste = () => {};
 
   /** Mede a área de leitura. Devolve true se mudou desde a última paginação. */
   function medir() {
@@ -228,32 +213,36 @@ export function iniciarLivro() {
     return i < 0 ? 0 : i;
   }
 
+  /** Volta ao modo de fluxo normal se a paginação falhar: nunca deixar o leitor em branco. */
+  function desistirDePaginar(erro: unknown) {
+    console.error('Falha ao paginar; a página segue com rolagem.', erro);
+    juntar(fonte, faixa);
+    faixa.remove();
+    texto!.append(...fonte.childNodes);
+    paginado = false;
+    livro!.dataset.modo = 'rolagem';
+    livro!.dataset.pronto = 'true';
+    controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
+    observador.disconnect();
+  }
+
   /** (Re)distribui o conteúdo em páginas, mantendo a posição de leitura. */
   function paginarTudo(manter: { caractere?: number; elemento?: Element; pagina?: number } = {}) {
+    if (!paginado) return;
     folheador.terminar();
-    cancelarArraste();
     juntar(fonte, faixa);
     medir();
     faixa.style.gap = `${vao}px`;
     try {
       paginas = paginar(fonte, faixa, { largura, altura });
     } catch (erro) {
-      // Nunca deixar o leitor em branco: o texto volta ao fluxo, com rolagem
-      console.error('Falha ao paginar; a página segue com rolagem.', erro);
-      juntar(fonte, faixa);
-      faixa.remove();
-      texto!.append(...fonte.childNodes);
-      livro!.dataset.modo = 'rolagem';
-      livro!.dataset.pronto = 'true';
-      controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
-      observador.disconnect();
+      desistirDePaginar(erro);
       return;
     }
     paginas.forEach((p, i) => {
       p.dataset.pagina = String(i + 1);
       p.setAttribute('aria-label', `Página ${i + 1} de ${paginas.length}`);
     });
-    regua.max = String(paginas.length);
     folheador.preparar(paginas, { colunas, largura, vao });
     let pagina = 0;
     if (manter.elemento && texto!.contains(manter.elemento)) pagina = paginaDe(manter.elemento);
@@ -271,20 +260,15 @@ export function iniciarLivro() {
     faixa.getAnimations().forEach((a) => a.cancel());
   }
 
-  /** Celular: a faixa desliza de `de` (px) até `para` (px). */
+  /** Tablet (uma página): a faixa desliza de uma página para a outra, sem página em branco. */
   function deslizar(de: number, para: number) {
     pararDeslize();
     faixa.style.transform = `translate3d(${para}px, 0, 0)`;
-    const resta = Math.min(1, Math.abs(para - de) / Math.max(1, largura));
-    if (SEM_ANIMACAO.matches || resta < 0.01) return Promise.resolve();
-    const anim = faixa.animate(
-      [{ transform: `translate3d(${de}px, 0, 0)` }, { transform: `translate3d(${para}px, 0, 0)` }],
-      { duration: Math.max(120, DESLIZE_MS * resta), easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' },
-    );
-    return anim.finished.then(
-      () => {},
-      () => {},
-    );
+    if (SEM_ANIMACAO.matches || de === para) return;
+    faixa.animate([{ transform: `translate3d(${de}px, 0, 0)` }, { transform: `translate3d(${para}px, 0, 0)` }], {
+      duration: DESLIZE_MS,
+      easing: 'cubic-bezier(0.3, 0.1, 0.3, 1)',
+    });
   }
 
   function mostrarVirada() {
@@ -296,17 +280,13 @@ export function iniciarLivro() {
     });
   }
 
-  function atualizarInterface(paginaRegua?: number) {
+  function atualizarInterface() {
     const primeira = atual * colunas + 1;
     const ultima = Math.min(primeira + colunas - 1, paginas.length);
-    const valor = paginaRegua ?? primeira;
-    regua.value = String(valor);
-    const proporcao = paginas.length > 1 ? (valor - 1) / (paginas.length - 1) : 0;
-    regua.style.setProperty('--progresso', `${proporcao * 100}%`);
-    regua.setAttribute('aria-valuetext', `Página ${valor} de ${paginas.length}`);
-    statusPaginas.textContent = `pág. ${valor} de ${paginas.length}`;
+    statusPaginas.textContent = `pág. ${primeira} de ${paginas.length}`;
     numEsq.textContent = String(primeira);
     numDir.textContent = colunas === 2 ? (ultima > primeira ? String(ultima) : '') : String(primeira);
+    progresso(paginas.length ? ultima / paginas.length : 0);
 
     const noInicio = atual === 0;
     const noFim = atual >= totalViradas() - 1;
@@ -317,75 +297,63 @@ export function iniciarLivro() {
     btnProx.dataset.borda = String(noFim);
   }
 
-  /**
-   * Vai para uma virada; com `folhear`, anima a folha girando na lombada (no
-   * celular, a página desliza para o lado). `origemX`: onde o dedo largou a faixa.
-   */
-  function irPara(indice: number, folhear = true, paginaRegua?: number, origemX?: number) {
+  /** Vai para uma virada; com `folhear`, anima a folha girando (duas páginas) ou deslizando (uma). */
+  function irPara(indice: number, folhear = true) {
     const de = atual;
     atual = Math.min(Math.max(indice, 0), totalViradas() - 1);
     if (atual !== de) document.dispatchEvent(new CustomEvent('livro:virada'));
-    if (folhear && leitorCelular()) {
-      folheador.terminar();
-      const inicio = origemX ?? posicaoDa(de);
-      mostrarVirada();
-      deslizar(inicio, posicaoDa(atual));
-    } else if (folhear && atual !== de && !SEM_ANIMACAO.matches) {
+    if (folhear && atual !== de && !SEM_ANIMACAO.matches && colunas === 2) {
       pararDeslize();
       folheador.virar(de, atual, mostrarVirada);
+    } else if (folhear && atual !== de && colunas === 1) {
+      folheador.terminar();
+      const inicio = posicaoDa(de);
+      mostrarVirada();
+      deslizar(inicio, posicaoDa(atual));
     } else {
       folheador.terminar();
       pararDeslize();
       mostrarVirada();
     }
-    atualizarInterface(paginaRegua);
-    if (podeGravar && livro!.dataset.parte) gravarPosicao(location.pathname, caractereAtual());
+    atualizarInterface();
+    if (podeGravar && livro!.dataset.parte) gravar(CHAVE_POSICAO, { caminho: location.pathname, caractere: caractereAtual() });
   }
 
-  /** Troca de página do site virando a folha. */
-  function navegarFolheando(href: string, sentidoPadrao: 1 | -1 = 1, origemX?: number) {
+  /**
+   * Troca de página do site. A página nova entra deslizando para o lado, com uma
+   * sombra leve (base.css, data-deslize): nunca aparece página em branco.
+   */
+  function navegarPara(href: string, sentidoPadrao: 1 | -1 = 1) {
     if (navegando) return;
     const i = indiceDe(href);
     const distancia = i < 0 ? 0 : i - indiceAtual;
     const sentido: 1 | -1 = distancia === 0 ? sentidoPadrao : distancia > 0 ? 1 : -1;
     document.dispatchEvent(new CustomEvent('livro:virada'));
-    if (SEM_ANIMACAO.matches) return irParaPaginaDoSite(href);
-    const folhas = Math.min(4, Math.max(1, Math.ceil(Math.abs(distancia) / 6)));
-    // Celular: a página sai deslizando para o lado e deixa o papel em branco
-    const virada = leitorCelular()
-      ? deslizar(origemX ?? posicaoDa(atual), posicaoDa(atual) - sentido * (largura + 1)).then(() => {
-          // fica fora da tela até a página nova chegar
-          faixa.style.transform = `translate3d(${posicaoDa(atual) - sentido * (largura + 1)}px, 0, 0)`;
-        })
-      : folheador.virarParaBranco(sentido, atual, folhas);
-    // A página velha já é papel em branco: o texto novo entra sem esperar (base.css)
-    document.addEventListener(
-      'astro:before-swap',
-      (e) => {
-        e.newDocument.documentElement.dataset.virada = '';
-        const tirar = () => delete document.documentElement.dataset.virada;
-        if (e.viewTransition) e.viewTransition.finished.then(tirar, tirar);
-        else tirar();
-      },
-      { once: true },
-    );
-    // A página nova é baixada enquanto a folha vira: espera o que demorar mais
-    irParaPaginaDoSite(href, (e) => {
-      const carregar = e.loader;
-      e.loader = async () => {
-        await Promise.all([carregar(), virada]);
-      };
-    });
+    if (!corrido && !SEM_ANIMACAO.matches) {
+      document.addEventListener(
+        'astro:before-swap',
+        (e) => {
+          e.newDocument.documentElement.dataset.deslize = sentido > 0 ? 'avancar' : 'voltar';
+          const tirar = () => delete document.documentElement.dataset.deslize;
+          if (e.viewTransition) e.viewTransition.finished.then(tirar, tirar);
+          else tirar();
+        },
+        { once: true },
+      );
+    }
+    irParaPaginaDoSite(href);
   }
 
-  const avancar = (origemX?: number) =>
-    atual < totalViradas() - 1
-      ? irPara(atual + 1, true, undefined, origemX)
-      : proxima && navegarFolheando(proxima, 1, origemX);
-  const voltar = (origemX?: number) =>
-    atual > 0
-      ? irPara(atual - 1, true, undefined, origemX)
-      : anterior && navegarFolheando(anterior + ULTIMA_PAGINA, -1, origemX);
+  const avancar = () => {
+    if (corrido) return proxima && navegarPara(proxima, 1);
+    if (atual < totalViradas() - 1) irPara(atual + 1);
+    else if (proxima) navegarPara(proxima, 1);
+  };
+  const voltar = () => {
+    if (corrido) return anterior && navegarPara(anterior, -1);
+    if (atual > 0) irPara(atual - 1);
+    else if (anterior) navegarPara(anterior + ULTIMA_PAGINA, -1);
+  };
 
   livro.addEventListener('click', (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
@@ -394,8 +362,8 @@ export function iniciarLivro() {
     const destino = new URL(a.href, location.href);
     if (destino.origin !== location.origin) return;
     if (destino.pathname === location.pathname) {
-      // âncora na mesma página (letras do glossário, índice): o livro vira até lá
-      if (!destino.hash) return;
+      // âncora na mesma página (letras do glossário, índice): o livro vai até lá
+      if (!destino.hash || corrido) return;
       e.preventDefault();
       history.pushState(history.state, '', destino.hash);
       irParaHash(true);
@@ -403,7 +371,7 @@ export function iniciarLivro() {
     }
     if (indiceDe(a.href) < 0) return;
     e.preventDefault();
-    navegarFolheando(a.href);
+    navegarPara(a.href);
   });
 
   // Cantos da página (mouse)
@@ -421,18 +389,18 @@ export function iniciarLivro() {
     'toggle',
     (e) => {
       const d = e.target as HTMLDetailsElement;
-      if (!(d instanceof HTMLDetailsElement) || estadoDetalhes.get(d) === d.open) return;
+      if (!paginado || !(d instanceof HTMLDetailsElement) || estadoDetalhes.get(d) === d.open) return;
       paginarTudo({ elemento: d.querySelector('summary') ?? d });
     },
     true,
   );
 
   function voltarParaOndeParou() {
-    const salvo = posicaoSalva;
-    if (salvo?.caminho === location.pathname) irPara(Math.floor(paginaDoCaractere(salvo.caractere) / colunas), false);
+    if (posicaoSalva?.caminho === location.pathname) irPara(Math.floor(paginaDoCaractere(posicaoSalva.caractere) / colunas), false);
   }
 
   function irParaHash(suave: boolean) {
+    if (!paginado) return;
     const hash = decodeURIComponent(location.hash);
     if (hash === ULTIMA_PAGINA) return irPara(totalViradas() - 1, false);
     if (hash === CONTINUAR) {
@@ -444,19 +412,13 @@ export function iniciarLivro() {
     if (alvo && texto!.contains(alvo)) irPara(Math.floor(paginaDe(alvo) / colunas), suave);
   }
 
-  // Botões e régua
   btnAnt.addEventListener('click', () => voltar());
   btnProx.addEventListener('click', () => avancar());
-  // Régua: muda a página durante o arraste (input), clique na trilha e setas do teclado
-  regua.addEventListener('input', () => {
-    const pagina = Math.min(Math.max(Number(regua.value), 1), paginas.length);
-    irPara(Math.floor((pagina - 1) / colunas), false, pagina);
-  });
 
   document.addEventListener(
     'keydown',
     (e) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (corrido || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const alvo = e.target as HTMLElement;
       if (alvo.closest('input, textarea, select, .tabela, dialog[open]')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') (e.preventDefault(), avancar());
@@ -469,24 +431,24 @@ export function iniciarLivro() {
 
   // Foco por Tab num link de outra página: mostra a página dele
   texto.addEventListener('focusin', (e) => {
+    if (!paginado) return;
     const i = paginaDe(e.target as Element);
     if (Math.floor(i / colunas) !== atual) irPara(Math.floor(i / colunas), false);
   });
   // O navegador pode rolar o texto sozinho (busca Ctrl+F, foco): desfaz
   texto.addEventListener('scroll', () => {
-    if (texto.scrollLeft || texto.scrollTop) texto.scrollTo(0, 0);
+    if (paginado && (texto.scrollLeft || texto.scrollTop)) texto.scrollTo(0, 0);
   });
 
-  // Deslizar o dedo para os lados (tablet): vira ao soltar
+  // Tablet: deslizar o dedo para os lados vira a página ao soltar
   let inicioX = 0;
   let inicioY = 0;
   let deslizando = false;
   texto.addEventListener('pointerdown', (e) => {
     deslizando = false;
-    if (e.pointerType === 'mouse' || !e.isPrimary || leitorCelular()) return;
-    const alvo = e.target as Element;
+    if (!paginado || e.pointerType === 'mouse' || !e.isPrimary) return;
     // tabelas largas rolam para o lado com o dedo: o gesto é delas
-    const tabela = alvo.closest<HTMLElement>('.tabela');
+    const tabela = (e.target as Element).closest<HTMLElement>('.tabela');
     if (tabela && tabela.scrollWidth > tabela.clientWidth + 1) return;
     deslizando = true;
     inicioX = e.clientX;
@@ -504,191 +466,184 @@ export function iniciarLivro() {
     else voltar();
   });
 
-  // Celular: a página acompanha o dedo; toque nas bordas vira, no centro mostra as barras
-  type Gesto = {
-    id: number;
-    x0: number;
-    y0: number;
-    t0: number;
-    modo: 'toque' | 'arraste' | 'outro';
-    base: number;
-    interativo: boolean;
-    deslocamento: number;
-    fechouBalao: boolean;
-    amostras: { x: number; t: number }[];
-  };
-  let gesto: Gesto | null = null;
-  // O balão de um termo fecha no pointerdown (balao.ts): anota antes, para o toque não fazer mais nada
-  let balaoAberto = false;
-  document.addEventListener(
-    'pointerdown',
-    () => (balaoAberto = !!document.querySelector('[data-balao-glossario]')),
-    { capture: true, signal },
-  );
-
-  /** Arraste além do que existe (antes da capa, depois do fim): a página resiste. */
-  function resistencia(dx: number) {
-    const semDestino = (dx > 0 && atual === 0 && !anterior) || (dx < 0 && atual >= totalViradas() - 1 && !proxima);
-    return semDestino ? dx * 0.25 : dx;
-  }
-
-  cancelarArraste = () => {
-    if (!gesto) return;
-    gesto = null;
-    delete faixa.dataset.arrastando;
-  };
-
-  livro.addEventListener('pointerdown', (e) => {
-    if (!leitorCelular() || e.pointerType === 'mouse' || !e.isPrimary) return;
-    const alvo = e.target as Element;
-    if (!texto.contains(alvo) && !alvo.closest('.livro__cabeca, .livro__num') && alvo !== livro) return;
-    const tabela = alvo.closest<HTMLElement>('.tabela');
-    if (tabela && tabela.scrollWidth > tabela.clientWidth + 1) return;
-    gesto = {
-      id: e.pointerId,
-      x0: e.clientX,
-      y0: e.clientY,
-      t0: e.timeStamp,
-      modo: 'toque',
-      base: posicaoDa(atual),
-      interativo: !!alvo.closest(INTERATIVOS),
-      deslocamento: 0,
-      fechouBalao: balaoAberto,
-      amostras: [{ x: e.clientX, t: e.timeStamp }],
-    };
-  });
-
-  livro.addEventListener(
-    'pointermove',
-    (e) => {
-      const g = gesto;
-      if (!g || e.pointerId !== g.id || g.modo === 'outro') return;
-      const dx = e.clientX - g.x0;
-      const dy = e.clientY - g.y0;
-      if (g.modo === 'toque') {
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-        if (Math.abs(dx) <= Math.abs(dy) || getSelection()?.toString()) {
-          g.modo = 'outro';
-          return;
-        }
-        g.modo = 'arraste';
-        folheador.terminar();
-        // uma virada ainda deslizando: o dedo pega a faixa de onde ela está
-        if (faixa.getAnimations().length) {
-          const m = new DOMMatrixReadOnly(getComputedStyle(faixa).transform);
-          pararDeslize();
-          g.base = m.m41;
-        }
-        faixa.dataset.arrastando = '';
-        g.x0 = e.clientX; // começa a acompanhar daqui, sem pulo
-      }
-      e.preventDefault();
-      const d = resistencia(e.clientX - g.x0);
-      g.deslocamento = d;
-      g.amostras.push({ x: e.clientX, t: e.timeStamp });
-      if (g.amostras.length > 6) g.amostras.shift();
-      if (!SEM_ANIMACAO.matches) faixa.style.transform = `translate3d(${g.base + d}px, 0, 0)`;
-    },
-    { passive: false },
-  );
-
-  const fimDoGesto = (e: PointerEvent) => {
-    const g = gesto;
-    if (!g || e.pointerId !== g.id) return;
-    gesto = null;
-    delete faixa.dataset.arrastando;
-
-    // deslize tão rápido que não houve pointermove: conta como arraste
-    const dx = e.clientX - g.x0;
-    if (g.modo === 'toque' && e.type === 'pointerup' && Math.abs(dx) >= 10 && Math.abs(dx) > Math.abs(e.clientY - g.y0)) {
-      g.modo = 'arraste';
-    }
-    if (g.modo === 'arraste') {
-      const d = e.type === 'pointerup' ? resistencia(dx) : g.deslocamento;
-      g.amostras.push({ x: e.clientX, t: e.timeStamp });
-      const origem = g.base + d;
-      if (e.type === 'pointercancel') return void deslizar(origem, posicaoDa(atual));
-      // velocidade no fim do gesto (últimos 100 ms): um arraste lento que termina num peteleco conta
-      const b = g.amostras[g.amostras.length - 1];
-      const a = g.amostras.find((x) => x.t >= b.t - 100) ?? g.amostras[0];
-      // eventos no mesmo instante (gesto muito rápido): conta pelo menos um quadro de tela
-      const velocidade = (b.x - a.x) / Math.max(16, b.t - a.t);
-      const longe = Math.abs(d) > largura * ARRASTE_VIRA;
-      const rapido = Math.abs(velocidade) > GESTO_RAPIDO && Math.sign(velocidade) === Math.sign(d) && Math.abs(d) > 20;
-      const temDestino = d < 0 ? atual < totalViradas() - 1 || !!proxima : atual > 0 || !!anterior;
-      const inicio = SEM_ANIMACAO.matches ? undefined : origem;
-      if ((longe || rapido) && temDestino) {
-        if (d < 0) avancar(inicio);
-        else voltar(inicio);
-      } else {
-        deslizar(origem, posicaoDa(atual));
-      }
-      return;
-    }
-
-    if (g.modo !== 'toque' || e.type === 'pointercancel' || g.interativo) return;
-    if (e.timeStamp - g.t0 > 600 || getSelection()?.toString()) return;
-    if (g.fechouBalao) return; // o toque só fechou o balão de um termo
-    const r = livro.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    if (x < BORDA_TOQUE) voltar();
-    else if (x > 1 - BORDA_TOQUE) avancar();
-    else barras.alternar();
-  };
-  // O arraste é da página: o navegador não rola, não puxa para atualizar e não
-  // usa o gesto de voltar no histórico (deslizar para a direita)
-  livro.addEventListener(
-    'touchmove',
-    (e) => {
-      if (gesto?.modo === 'arraste' && e.cancelable) e.preventDefault();
-    },
-    { passive: false },
-  );
-  livro.addEventListener('pointerup', fimDoGesto);
-  livro.addEventListener('pointercancel', fimDoGesto);
-
   // Recalcula quando a área muda de tamanho (janela, giro do aparelho, barra do Safari)
   let agendado = 0;
   const observador = new ResizeObserver(() => {
     cancelAnimationFrame(agendado);
     agendado = requestAnimationFrame(() => {
-      const anterior = medidasFeitas;
+      if (!paginado) return;
+      const anteriorMedida = medidasFeitas;
       const lendo = caractereAtual(); // antes de medir: a medida nova muda as colunas
-      if (!medir() || !anterior) return;
+      if (!medir() || !anteriorMedida) return;
       paginarTudo({ caractere: lendo });
     });
   });
   signal.addEventListener('abort', () => observador.disconnect());
   window.addEventListener('hashchange', () => irParaHash(true), { signal });
 
-  // Primeira diagramação: espera as fontes (a medida das linhas depende delas).
-  // Os pesos são pedidos explicitamente: o negrito só seria baixado quando
-  // aparecesse na tela, e as linhas cresceriam depois de paginar.
+  // ------------------------------------------------------------ modo corrido
+  let cicloCorrido: AbortController | null = null;
+
+  /** Primeiro bloco do texto visível na tela (para manter o trecho ao trocar de modo). */
+  function primeiroVisivel(): Element | null {
+    const topo = document.querySelector('.cabecalho')?.getBoundingClientRect().bottom ?? 0;
+    const blocos = texto!.querySelectorAll('p, li, h2, h3, .bloco, figure, .figura, .tabela, pre');
+    for (const b of blocos) if (b.getBoundingClientRect().bottom > topo + 4) return b;
+    return null;
+  }
+
+  function gravarRolagem() {
+    if (podeGravar && livro!.dataset.parte) gravar(CHAVE_ROLAGEM, { caminho: location.pathname, y: Math.round(scrollY) });
+  }
+
+  function ligarCorrido() {
+    cicloCorrido?.abort();
+    cicloCorrido = new AbortController();
+    const s = cicloCorrido.signal;
+    signal.addEventListener('abort', () => cicloCorrido?.abort(), { signal: s });
+    const raiz = document.documentElement;
+    let pendente = 0;
+    let gravacao = 0;
+    const aoRolar = () => {
+      if (pendente) return;
+      pendente = requestAnimationFrame(() => {
+        pendente = 0;
+        const max = document.documentElement.scrollHeight - innerHeight;
+        progresso(max > 0 ? scrollY / max : 1);
+        raiz.toggleAttribute('data-rolou', scrollY > 4);
+      });
+      clearTimeout(gravacao);
+      gravacao = window.setTimeout(gravarRolagem, 250);
+    };
+    window.addEventListener('scroll', aoRolar, { passive: true, signal: s });
+    window.addEventListener('resize', aoRolar, { passive: true, signal: s });
+    s.addEventListener('abort', () => {
+      cancelAnimationFrame(pendente);
+      clearTimeout(gravacao);
+      raiz.removeAttribute('data-rolou');
+    });
+    aoRolar();
+
+    // Blocos e figuras surgem com um fade ao entrar na tela, uma vez só
+    if (!SEM_ANIMACAO.matches && 'IntersectionObserver' in window) {
+      const vistos = new IntersectionObserver(
+        (entradas) => {
+          for (const en of entradas) {
+            if (!en.isIntersecting) continue;
+            en.target.classList.add('surgiu');
+            vistos.unobserve(en.target);
+          }
+        },
+        { rootMargin: '0px 0px -5% 0px' },
+      );
+      const abaixo = innerHeight;
+      texto!.querySelectorAll<HTMLElement>(SURGEM).forEach((el) => {
+        if (el.parentElement?.closest(SURGEM)) return;
+        if (el.getBoundingClientRect().top < abaixo) return; // já está na tela: sem atraso
+        el.classList.add('surgir');
+        vistos.observe(el);
+      });
+      s.addEventListener('abort', () => {
+        vistos.disconnect();
+        texto!.querySelectorAll('.surgir').forEach((el) => el.classList.remove('surgir', 'surgiu'));
+      });
+    }
+  }
+
+  /** Celular: o texto volta ao fluxo normal e a página rola na vertical. */
+  function entrarCorrido() {
+    const manter = paginado ? paginas[atual * colunas]?.firstElementChild : null;
+    if (paginado) {
+      folheador.terminar();
+      pararDeslize();
+      juntar(fonte, faixa);
+      faixa.remove();
+      texto!.append(...fonte.childNodes);
+      paginas = [];
+      paginado = false;
+    }
+    corrido = true;
+    livro!.dataset.corrido = '';
+    livro!.dataset.pronto = 'true';
+    controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
+    btnAnt.setAttribute('aria-label', `Anterior: ${anteriorTitulo}`);
+    btnProx.setAttribute('aria-label', `Próxima: ${proximaTitulo}`);
+    btnAnt.dataset.borda = btnProx.dataset.borda = 'true';
+    if (manter) requestAnimationFrame(() => manter.scrollIntoView({ block: 'start' }));
+    ligarCorrido();
+  }
+
+  /** Computador e tablet: o conteúdo é distribuído em páginas. */
+  function entrarPaginado(manter: { elemento?: Element } = {}) {
+    cicloCorrido?.abort();
+    cicloCorrido = null;
+    corrido = false;
+    delete livro!.dataset.corrido;
+    controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = false));
+    while (texto!.firstChild) fonte.append(texto!.firstChild);
+    texto!.append(faixa);
+    paginado = true;
+    medidasFeitas = '';
+    paginarTudo(manter);
+    observador.observe(texto!);
+  }
+
+  // Girou o aparelho ou mudou a janela de celular para tablet (ou o contrário)
+  CELULAR.addEventListener(
+    'change',
+    () => {
+      if (CELULAR.matches && !corrido) entrarCorrido();
+      else if (!CELULAR.matches && corrido) entrarPaginado({ elemento: primeiroVisivel() ?? undefined });
+    },
+    { signal },
+  );
+
+  // Primeira diagramação. No livro, espera as fontes (a medida das linhas
+  // depende delas); os pesos são pedidos explicitamente, porque o negrito só
+  // seria baixado quando aparecesse na tela, e as linhas cresceriam depois.
   let comecou = false;
   const comecar = () => {
     if (signal.aborted || comecou) return;
     comecou = true;
-    paginarTudo();
-    irParaHash(false);
-    // Celular: abrir a seção onde parou volta para a mesma página
-    if (!hashInicial && leitorCelular()) voltarParaOndeParou();
-    podeGravar = true;
-    if (livro.dataset.parte) gravarPosicao(location.pathname, caractereAtual());
-    observador.observe(texto);
-    // Celular voltando para onde parou: direto na página, sem a animação da capa
-    if (hashInicial === CONTINUAR && leitorCelular()) descartarAberturaDaCapa();
-    abrirCapaSePedido(livro);
-    // Fonte que chegar depois (rede lenta): repagina no mesmo trecho
-    document.fonts?.addEventListener(
-      'loadingdone',
-      () => {
-        if (!signal.aborted) paginarTudo({ caractere: caractereAtual() });
-      },
-      { signal },
-    );
+    if (CELULAR.matches) {
+      entrarCorrido();
+      // abrir a seção onde parou volta ao mesmo ponto da rolagem
+      const restaurar = hashInicial === CONTINUAR || !hashInicial;
+      if (hashInicial === CONTINUAR) history.replaceState(history.state, '', location.pathname);
+      if (restaurar && rolagemSalva?.caminho === location.pathname) {
+        const y = rolagemSalva.y;
+        const irAte = () => !signal.aborted && scrollTo(0, y);
+        carregarFontes().then(irAte);
+        // navegando pelo site, o roteador leva a página ao topo depois da troca: volta de novo
+        document.addEventListener('astro:page-load', () => requestAnimationFrame(irAte), { once: true, signal });
+      } else if (hashInicial === ULTIMA_PAGINA) {
+        history.replaceState(history.state, '', location.pathname);
+      }
+      // grava só quando a pessoa rolar (gravar agora apagaria a posição antes de voltar a ela)
+      podeGravar = true;
+      abrirCapaSePedido(livro);
+      return;
+    }
+    carregarFontes().then(() => {
+      if (signal.aborted) return;
+      entrarPaginado();
+      irParaHash(false);
+      podeGravar = true;
+      if (livro.dataset.parte) gravar(CHAVE_POSICAO, { caminho: location.pathname, caractere: caractereAtual() });
+      abrirCapaSePedido(livro);
+    });
   };
-  carregarFontes().then(comecar, comecar);
+  comecar();
 
-  // Deixa a página anterior e a seguinte já baixadas: a virada não espera a rede
+  // Fonte que chegar depois (rede lenta): repagina no mesmo trecho
+  document.fonts?.addEventListener(
+    'loadingdone',
+    () => {
+      if (!signal.aborted && paginado) paginarTudo({ caractere: caractereAtual() });
+    },
+    { signal },
+  );
+
+  // Deixa a página anterior e a seguinte já baixadas: a troca não espera a rede
   [anterior, proxima].forEach((href) => href && prefetch(href.split('#')[0]));
 }

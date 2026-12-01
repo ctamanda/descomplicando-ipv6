@@ -611,18 +611,46 @@ li:has(> .marcar-lida:focus-visible) .marcador {
 ::view-transition-new(livro-pagina) {
   animation: papel-entra 300ms 130ms ease-out both;
 }
-/* Vindo da folha virada (livro.ts), a página velha já é papel em branco:
-   não há letras para misturar, e o texto novo entra sem espera. O livro fica
-   no mesmo lugar, então a transição toda acaba junto (e a página já responde) */
-:root[data-virada]::view-transition-group(livro-pagina) {
-  animation-duration: 180ms;
+/* Troca de página do livro pelas setas (livro.ts, data-deslize): a página nova
+   entra deslizando para o lado enquanto a antiga sai, com uma sombra leve.
+   As duas aparecem o tempo todo: nunca há página em branco. */
+:root[data-deslize]::view-transition-group(livro-pagina) {
+  animation-duration: 250ms;
+  filter: drop-shadow(0 10px 24px rgb(18 60 107 / 0.16));
 }
-:root[data-virada]::view-transition-old(livro-pagina) {
-  animation: none;
-  opacity: 0;
+:root[data-deslize='avancar']::view-transition-old(livro-pagina) {
+  animation: deslize-sai-esq 250ms cubic-bezier(0.3, 0.1, 0.3, 1) both;
 }
-:root[data-virada]::view-transition-new(livro-pagina) {
-  animation: papel-entra 180ms ease-out both;
+:root[data-deslize='avancar']::view-transition-new(livro-pagina) {
+  animation: deslize-entra-dir 250ms cubic-bezier(0.3, 0.1, 0.3, 1) both;
+}
+:root[data-deslize='voltar']::view-transition-old(livro-pagina) {
+  animation: deslize-sai-dir 250ms cubic-bezier(0.3, 0.1, 0.3, 1) both;
+}
+:root[data-deslize='voltar']::view-transition-new(livro-pagina) {
+  animation: deslize-entra-esq 250ms cubic-bezier(0.3, 0.1, 0.3, 1) both;
+}
+@keyframes deslize-sai-esq {
+  to {
+    transform: translateX(-4%);
+  }
+}
+@keyframes deslize-entra-dir {
+  from {
+    transform: translateX(4%);
+    opacity: 0;
+  }
+}
+@keyframes deslize-sai-dir {
+  to {
+    transform: translateX(4%);
+  }
+}
+@keyframes deslize-entra-esq {
+  from {
+    transform: translateX(-4%);
+    opacity: 0;
+  }
 }
 @keyframes papel-sai {
   to {

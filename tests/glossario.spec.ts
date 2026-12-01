@@ -55,7 +55,7 @@ async function conferirBalao(page: Page) {
   for (const pos of posicoes) {
     await page.evaluate((pos) => {
       document.querySelectorAll('[data-balao-glossario]').forEach((b) => b.remove());
-      const termos = [...document.querySelectorAll<HTMLElement>('#termo-teste, .pagina[data-visivel] .termo-glossario')];
+      const termos = [...document.querySelectorAll<HTMLElement>('#termo-teste, .pagina[data-visivel] .termo-glossario, [data-corrido] .termo-glossario')];
       const t = termos[0].id === 'termo-teste' ? termos[0] : termos[termos.length - 1];
       t.id = 'termo-teste';
       t.style.cssText = '';

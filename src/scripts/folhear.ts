@@ -77,8 +77,8 @@ export function criarFolheador(livro: HTMLElement, texto: HTMLElement) {
     animacoes.push(f.animate([{ transform: `rotateY(${de}deg)` }, { transform: `rotateY(${para}deg)` }], opcoes));
     const frente = f.querySelector<HTMLElement>('.virada__frente .virada__sombra');
     const verso = f.querySelector<HTMLElement>('.virada__verso .virada__sombra');
-    if (frente) animacoes.push(frente.animate([{ opacity: 0 }, { opacity: 0.18 }], { ...opcoes, duration: duracao / 2 }));
-    if (verso) animacoes.push(verso.animate([{ opacity: 0.18 }, { opacity: 0.18, offset: 0.5 }, { opacity: 0 }], opcoes));
+    if (frente) animacoes.push(frente.animate([{ opacity: 0 }, { opacity: 0.06 }], { ...opcoes, duration: duracao / 2 }));
+    if (verso) animacoes.push(verso.animate([{ opacity: 0.06 }, { opacity: 0.06, offset: 0.5 }, { opacity: 0 }], opcoes));
   }
 
   /** Encerra na hora uma virada em andamento (ex.: cliques seguidos). */

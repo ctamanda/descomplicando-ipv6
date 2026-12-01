@@ -174,7 +174,7 @@
   .js .livro[data-modo='paginado'] .vizinhos {
     display: none;
   }
-  .js .livro[data-modo='paginado'] .fim-secao:not(:has(> :not(.vizinhos))) {
+  .js .livro[data-modo='paginado'] .fim-secao:not(:has(> :not(.vizinhos, .proxima-card))) {
     display: none;
   }
   .js .livro[data-modo='paginado'] .fim-secao {
@@ -291,7 +291,8 @@
   /* ---------- Barra inferior ---------- */
   .js .controles {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    /* Sumário | indicador | setas */
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.5rem 1rem;
     min-height: 3.25rem;
@@ -299,21 +300,15 @@
     position: relative;
     z-index: 5;
   }
-  .js .controles:has(.controles__regua[hidden]) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
 }
 
-/* Celular e tablet: uma página por vez, barra inferior numa linha só, sem régua */
+/* Celular e tablet: barra inferior numa linha só, com o indicador no centro */
 @media screen and (max-width: 63.99rem) {
   .js .controles {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.5rem 0.6rem;
     background: var(--fundo);
     border-top: 1px solid var(--linha);
-  }
-  .controles__regua {
-    display: none !important;
   }
   .controles__status {
     text-align: center;
@@ -347,9 +342,7 @@
   .js .controles {
     min-height: 3rem;
     padding-top: 0;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .js .controles:has(.controles__regua[hidden]) {
+    /* indicador à esquerda, setas à direita */
     grid-template-columns: minmax(0, 1fr) auto;
   }
   /* No computador, as abas na borda do livro já fazem o papel do sumário */
@@ -610,7 +603,7 @@
   transform: rotateY(180deg);
 }
 
-/* ---------- Barra inferior: indicador, régua e setas ---------- */
+/* ---------- Barra inferior: indicador e setas ---------- */
 .controles__status {
   margin: 0;
   min-width: 0;
@@ -623,86 +616,6 @@
 }
 .controles__status strong {
   color: var(--titulo);
-}
-
-/* Régua de páginas (só no computador): trilha fina, ponto de 14 px, parte lida mais escura */
-.controles__regua {
-  --regua-cor: var(--azul);
-  --regua-trilha: var(--linha);
-  width: 100%;
-  min-width: 0;
-  height: 1.5rem;
-  margin: 0;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-  cursor: pointer;
-}
-:root[data-theme='escuro'] .controles__regua {
-  --regua-cor: var(--azul-claro);
-  --regua-trilha: #2f557f;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='claro']) .controles__regua {
-    --regua-cor: var(--azul-claro);
-    --regua-trilha: #2f557f;
-  }
-}
-.controles__regua::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--regua-cor) var(--progresso, 0%), var(--regua-trilha) var(--progresso, 0%));
-}
-.controles__regua::-moz-range-track {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--regua-trilha);
-}
-.controles__regua::-moz-range-progress {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--regua-cor);
-}
-.controles__regua::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--regua-cor);
-  box-shadow: 0 0 0 3px var(--mesa);
-  transition: transform 120ms ease;
-}
-.controles__regua::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--regua-cor);
-  box-shadow: 0 0 0 3px var(--mesa);
-  transition: transform 120ms ease;
-}
-.controles__regua:hover::-webkit-slider-thumb,
-.controles__regua:active::-webkit-slider-thumb {
-  transform: scale(1.2);
-}
-.controles__regua:hover::-moz-range-thumb,
-.controles__regua:active::-moz-range-thumb {
-  transform: scale(1.2);
-}
-.controles__regua:focus-visible {
-  outline: 2px solid var(--foco);
-  outline-offset: 4px;
-  border-radius: 999px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .controles__regua::-webkit-slider-thumb {
-    transition: none;
-  }
-  .controles__regua::-moz-range-thumb {
-    transition: none;
-  }
 }
 
 .controles__setas {
@@ -898,68 +811,298 @@
   }
 }
 
-
-/* ======================================================================
-   Celular lendo (largura menor que 768 px, ou celular deitado): a página usa
-   a tela inteira. O cabeçalho e a barra inferior ficam por cima dela,
-   escondidos, e aparecem com um toque no centro (scripts/barras.ts). Como
-   ficam por cima, mostrar ou esconder não muda a altura da página.
-   O mesmo critério está em LEITOR_CELULAR (scripts/livro.ts).
-   ====================================================================== */
-@media screen and (max-width: 47.99rem), screen and (pointer: coarse) and (max-height: 30rem) {
-  .js:has(.livro[data-modo='paginado']) .leitura {
-    height: var(--altura-leitura, var(--vh, 100dvh));
-    touch-action: pinch-zoom;
-    overscroll-behavior: none;
-  }
-  .js:has(.livro[data-modo='paginado']) .mesa {
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-  .js:has(.livro[data-modo='paginado']) .livro {
-    padding-top: calc(var(--margem-topo) + env(safe-area-inset-top));
-    padding-bottom: calc(var(--margem-base) + env(safe-area-inset-bottom));
-    border-radius: 0;
-  }
-  .js:has(.livro[data-modo='paginado']) .livro__cabeca {
-    top: calc(env(safe-area-inset-top) + var(--margem-topo) / 2 - 0.45em);
-  }
-  .js:has(.livro[data-modo='paginado']) .livro__num {
-    bottom: calc(env(safe-area-inset-bottom) + var(--margem-base) / 2 - 0.6em);
-  }
-
-  .js:has(.livro[data-modo='paginado']) .cabecalho,
-  .js:has(.livro[data-modo='paginado']) .controles {
-    position: fixed;
+/* ---------- Linha de progresso no alto da moldura (cor da parte) ---------- */
+.livro__progresso {
+  display: none;
+}
+@media screen {
+  .js .livro[data-modo='paginado'] .livro__progresso {
+    display: block;
+    position: absolute;
+    z-index: 4;
+    top: 0;
     left: 0;
     right: 0;
-    z-index: 20;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 180ms ease,
-      visibility 0s linear 180ms;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 6px 6px 0 0;
+    pointer-events: none;
   }
-  .js:has(.livro[data-modo='paginado']) .cabecalho {
-    top: 0;
-  }
-  .js:has(.livro[data-modo='paginado']) .controles {
-    bottom: 0;
-  }
-  .js[data-barras]:has(.livro[data-modo='paginado']) .cabecalho,
-  .js[data-barras]:has(.livro[data-modo='paginado']) .controles {
-    opacity: 1;
-    visibility: visible;
-    transition: opacity 180ms ease;
-  }
-  /* O dedo arrastando a página: a faixa acompanha sem atraso */
-  .livro__faixa[data-arrastando] {
-    transition: none !important;
+  .livro__progresso > span {
+    display: block;
+    height: 100%;
+    background: var(--parte);
+    transform-origin: left center;
+    transform: scaleX(var(--fracao, 0));
+    transition: transform 300ms ease;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .js:has(.livro[data-modo='paginado']) .cabecalho,
+  .livro__progresso > span {
+    transition: none;
+  }
+}
+
+/* ---------- Fim da seção: atalho para os exercícios ---------- */
+.praticar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.75rem 0 0 0.5rem;
+  padding: 0.6rem 1.1rem;
+  border-radius: 999px;
+  background: var(--verde-fundo);
+  color: var(--verde-rotulo);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.praticar-link::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13.5 6.5l4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13.5 6.5l4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.praticar-link:hover {
+  text-decoration: underline;
+}
+
+/* Só na leitura corrida do celular (abaixo) */
+.proxima-card,
+.tempo-leitura {
+  display: none;
+}
+
+/* ======================================================================
+   Celular (menos de 768 px): leitura corrida, com rolagem vertical.
+   Cabeçalho e barra inferior sempre à vista; a linha de progresso, logo
+   abaixo do cabeçalho, enche conforme a pessoa rola a seção (livro.ts).
+   ====================================================================== */
+@media screen and (max-width: 47.99rem) {
+  html.js:has(.livro[data-modo='paginado']),
+  html.js:has(.livro[data-modo='paginado']) body {
+    height: auto;
+    overflow: visible;
+    overflow-x: clip;
+  }
+  .js:has(.livro[data-modo='paginado']) .leitura {
+    display: block;
+    height: auto;
+    background: var(--pagina);
+  }
+  .js:has(.livro[data-modo='paginado']) .leitura__principal,
+  .js:has(.livro[data-modo='paginado']) .mesa {
+    display: block;
+    height: auto;
+    padding: 0;
+  }
+  .js .livro[data-modo='paginado'] {
+    --margem: 20px;
+    display: block;
+    height: auto;
+    padding: 1.75rem 20px calc(5rem + env(safe-area-inset-bottom));
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 1.0625rem;
+  }
+  .js .livro[data-modo='paginado'] .livro__texto {
+    overflow: visible;
+    touch-action: auto;
+  }
+  .js .livro[data-modo='paginado'] :is(.livro__cabeca, .livro__num, .livro__canto, .livro__pilha) {
+    display: none !important;
+  }
+
+  /* Cabeçalho fixo no topo, com sombra suave depois que a página rola */
+  .js:has(.livro[data-modo='paginado']) .cabecalho {
+    position: sticky;
+    top: 0;
+    transition: box-shadow 200ms ease;
+  }
+  html[data-rolou] .cabecalho {
+    box-shadow: 0 2px 12px rgb(18 60 107 / 0.14);
+  }
+
+  /* Linha de progresso de leitura, logo abaixo do cabeçalho */
+  .js .livro[data-modo='paginado'] .livro__progresso {
+    position: fixed;
+    z-index: 21;
+    top: calc(var(--cabecalho) + env(safe-area-inset-top));
+    border-radius: 0;
+  }
+  .js .livro[data-modo='paginado'] .livro__progresso > span {
+    transition: none;
+  }
+
+  /* Barra inferior fixa: Sumário, nome da seção e setas */
   .js:has(.livro[data-modo='paginado']) .controles {
-    transition: none !important;
+    position: fixed;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    box-shadow: 0 -2px 12px rgb(18 60 107 / 0.08);
+  }
+
+  /* Abertura da seção: rótulo da parte na cor dela e o tempo de leitura */
+  .js .livro[data-modo='paginado'][data-cor-parte] .chapeu {
+    color: var(--parte-texto);
+  }
+  .js .livro[data-modo='paginado'] .titulo-secao {
+    margin-bottom: 0.6rem;
+  }
+  .js .livro[data-modo='paginado'] .tempo-leitura {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 1.75rem;
+    color: var(--texto-2);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .js .livro[data-modo='paginado'] .tempo-leitura::before {
+    content: '';
+    width: 1rem;
+    height: 1rem;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  /* Tipografia confortável */
+  .js .livro[data-modo='paginado'] .prosa {
+    line-height: 1.65;
+  }
+  .js .livro[data-modo='paginado'] .prosa :is(p, ul, ol) {
+    margin-bottom: 14px;
+  }
+
+  /* Blocos didáticos: cantos arredondados e um ícone no título */
+  .js .livro[data-modo='paginado'] .bloco {
+    border-radius: 0 12px 12px 0;
+  }
+  .js .livro[data-modo='paginado'] .bloco__rotulo {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .js .livro[data-modo='paginado'] .bloco__rotulo::before {
+    content: '';
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    background: currentColor;
+    -webkit-mask: var(--icone-bloco) center / contain no-repeat;
+    mask: var(--icone-bloco) center / contain no-repeat;
+  }
+  .bloco--conceito {
+    --icone-bloco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.4 6.6 19.4l1.3-6L3.4 9.3l6-.7z'/%3E%3C/svg%3E");
+  }
+  .bloco--sabia {
+    --icone-bloco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4'/%3E%3Cpath d='M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z'/%3E%3C/svg%3E");
+  }
+  .bloco--atencao {
+    --icone-bloco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l10 18H2z'/%3E%3Cpath d='M12 10v5M12 18h.01'/%3E%3C/svg%3E");
+  }
+  .bloco--exemplo {
+    --icone-bloco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M7 9h10M7 13h6'/%3E%3C/svg%3E");
+  }
+  .bloco--praticar {
+    --icone-bloco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13.5 6.5l4 4'/%3E%3C/svg%3E");
+  }
+  .bloco--lembrar {
+    --icone-bloco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12v18l-6-4-6 4z'/%3E%3C/svg%3E");
+  }
+
+  /* Nada mais largo que a tela: tabelas e código rolam dentro de si mesmos */
+  .js .livro[data-modo='paginado'] :is(.figura, figure, img, svg, video) {
+    max-width: 100%;
+  }
+  .js .livro[data-modo='paginado'] pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .js .livro[data-modo='paginado'] .tabela {
+    /* sombra nas bordas indicando que há mais conteúdo para o lado */
+    background:
+      linear-gradient(to right, var(--pagina) 40%, transparent) left / 2rem 100% no-repeat local,
+      linear-gradient(to left, var(--pagina) 40%, transparent) right / 2rem 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgb(18 60 107 / 0.22), transparent) left / 0.75rem 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(18 60 107 / 0.22), transparent) right / 0.75rem 100% no-repeat scroll,
+      var(--pagina);
+  }
+  .js .livro[data-modo='paginado'] .tabela td {
+    background: transparent;
+  }
+
+  /* Blocos e figuras surgem com um fade ao entrar na tela (livro.ts) */
+  .surgir {
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity 200ms ease,
+      transform 200ms ease;
+  }
+  .surgir.surgiu {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Fim da seção: convite para a próxima */
+  .js .livro[data-modo='paginado'] .fim-secao,
+  .js .livro[data-modo='paginado'] .fim-secao:not(:has(> :not(.vizinhos, .proxima-card))) {
+    display: block;
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+  }
+  .js .livro[data-modo='paginado'] .proxima-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 1.5rem;
+    padding: 1.15rem 1.15rem 1.25rem;
+    border: 1px solid var(--linha);
+    border-top: 4px solid var(--parte);
+    border-radius: 14px;
+    background: var(--mesa);
+    color: var(--titulo);
+    text-decoration: none;
+  }
+  .proxima-card__rotulo {
+    color: var(--parte-texto);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .proxima-card__titulo {
+    font-family: var(--fonte-titulo);
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .proxima-card__botao {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    margin-top: 0.6rem;
+    border-radius: 999px;
+    background: var(--parte);
+    color: var(--parte-sobre);
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  .js .livro[data-modo='paginado'] .praticar-link {
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surgir {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }
