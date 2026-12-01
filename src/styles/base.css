@@ -36,6 +36,11 @@ body {
 main {
   flex: 1;
 }
+/* iPhone deitado: o conteúdo não fica sob o entalhe (0 no computador) */
+main:not(:has(.leitura)) {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
 
 a {
   color: var(--link);
@@ -82,11 +87,13 @@ button {
   position: sticky;
   top: 0;
   z-index: 20;
-  height: var(--cabecalho);
+  /* áreas seguras do iPhone (relógio, entalhe): valem 0 no computador */
+  height: calc(var(--cabecalho) + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0 clamp(0.5rem, 2vw, 1.25rem);
+  padding: env(safe-area-inset-top) max(clamp(0.5rem, 2vw, 1.25rem), env(safe-area-inset-right)) 0
+    max(clamp(0.5rem, 2vw, 1.25rem), env(safe-area-inset-left));
   background: var(--fundo);
   border-bottom: 1px solid var(--linha);
 }
@@ -179,7 +186,8 @@ button {
 
 /* Rodapé */
 .rodape {
-  padding: 1.75rem clamp(1rem, 4vw, 2rem);
+  padding: 1.75rem max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right))
+    calc(1.75rem + env(safe-area-inset-bottom)) max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left));
   border-top: 1px solid var(--linha);
   color: var(--texto-2);
   font-size: 0.85rem;
