@@ -872,3 +872,68 @@
   }
 }
 
+
+/* ======================================================================
+   Celular lendo (largura menor que 768 px, ou celular deitado): a página usa
+   a tela inteira. O cabeçalho e a barra inferior ficam por cima dela,
+   escondidos, e aparecem com um toque no centro (scripts/barras.ts). Como
+   ficam por cima, mostrar ou esconder não muda a altura da página.
+   O mesmo critério está em LEITOR_CELULAR (scripts/livro.ts).
+   ====================================================================== */
+@media screen and (max-width: 47.99rem), screen and (pointer: coarse) and (max-height: 30rem) {
+  .js:has(.livro[data-modo='paginado']) .leitura {
+    height: var(--altura-leitura, var(--vh, 100dvh));
+    touch-action: pinch-zoom;
+    overscroll-behavior: none;
+  }
+  .js:has(.livro[data-modo='paginado']) .mesa {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .js:has(.livro[data-modo='paginado']) .livro {
+    padding-top: calc(var(--margem-topo) + env(safe-area-inset-top));
+    padding-bottom: calc(var(--margem-base) + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .js:has(.livro[data-modo='paginado']) .livro__cabeca {
+    top: calc(env(safe-area-inset-top) + var(--margem-topo) / 2 - 0.45em);
+  }
+  .js:has(.livro[data-modo='paginado']) .livro__num {
+    bottom: calc(env(safe-area-inset-bottom) + var(--margem-base) / 2 - 0.6em);
+  }
+
+  .js:has(.livro[data-modo='paginado']) .cabecalho,
+  .js:has(.livro[data-modo='paginado']) .controles {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 180ms ease,
+      visibility 0s linear 180ms;
+  }
+  .js:has(.livro[data-modo='paginado']) .cabecalho {
+    top: 0;
+  }
+  .js:has(.livro[data-modo='paginado']) .controles {
+    bottom: 0;
+  }
+  .js[data-barras]:has(.livro[data-modo='paginado']) .cabecalho,
+  .js[data-barras]:has(.livro[data-modo='paginado']) .controles {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 180ms ease;
+  }
+  /* O dedo arrastando a página: a faixa acompanha sem atraso */
+  .livro__faixa[data-arrastando] {
+    transition: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .js:has(.livro[data-modo='paginado']) .cabecalho,
+  .js:has(.livro[data-modo='paginado']) .controles {
+    transition: none !important;
+  }
+}
