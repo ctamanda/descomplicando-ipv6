@@ -319,8 +319,8 @@
 @media screen and (min-width: 64rem) {
   .js .mesa {
     /* espaço igual dos dois lados (as abas ficam à direita): o livro fica no centro */
-    padding-left: calc(2.75rem + 14px);
-    padding-right: calc(2.75rem + 14px);
+    padding-left: calc(2.75rem + 20px);
+    padding-right: calc(2.75rem + 20px);
   }
   .js .livro {
     --margem: 2.5rem;
@@ -354,8 +354,8 @@
 /* Tablet: uma página, com as abas na borda */
 @media screen and (min-width: 48rem) and (max-width: 63.99rem) {
   .js .mesa {
-    padding-left: calc(2.75rem + 14px);
-    padding-right: calc(2.75rem + 14px);
+    padding-left: calc(2.75rem + 20px);
+    padding-right: calc(2.75rem + 20px);
   }
 }
 
@@ -1126,5 +1126,53 @@
     top: 4px;
     bottom: 4px;
     box-shadow: 0 6px 14px -8px rgb(18 60 107 / 0.35);
+  }
+}
+
+/* Como um livro impresso aberto: número da página no alto, no canto de fora,
+   ao lado do título corrente ("316 · REDES DE COMPUTADORES"); a margem de baixo
+   fica menor, porque o número não mora mais lá. */
+@media screen and (min-width: 64rem) {
+  .js .livro[data-colunas='2'] {
+    --margem-base: 1.6rem;
+  }
+  .js .livro[data-colunas='2'][data-modo='paginado'] .livro__num {
+    top: calc(var(--margem-topo) / 2 - 0.62em);
+    bottom: auto;
+    color: var(--numero-decorativo);
+    font-family: var(--fonte-titulo);
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .js .livro[data-colunas='2'][data-modo='paginado'] .livro__cabeca--esq {
+    left: calc(var(--margem) + 2.9rem);
+  }
+  .js .livro[data-colunas='2'][data-modo='paginado'] .livro__cabeca--dir {
+    right: calc(var(--margem) + 2.9rem);
+  }
+  .js .livro[data-colunas='2'][data-modo='paginado'] .livro__cabeca--esq::before,
+  .js .livro[data-colunas='2'][data-modo='paginado'] .livro__cabeca--dir::after {
+    content: '•';
+    margin: 0 0.6em;
+    color: var(--numero-decorativo);
+  }
+  .js .livro[data-colunas='2'][data-modo='paginado'] .livro__cabeca--esq::before {
+    margin-left: 0;
+  }
+  .js .livro[data-colunas='2'][data-modo='paginado'] .livro__cabeca--dir::after {
+    margin-right: 0;
+  }
+  /* Bordas das folhas mais marcadas, dos dois lados */
+  .js .livro__pilha {
+    background: repeating-linear-gradient(90deg, #c6cfda 0 1px, var(--pagina) 1px 3px);
+  }
+}
+:root[data-theme='escuro'] .js .livro__pilha {
+  background: repeating-linear-gradient(90deg, #3d5f86 0 1px, var(--pagina) 1px 3px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='claro']) .js .livro__pilha {
+    background: repeating-linear-gradient(90deg, #3d5f86 0 1px, var(--pagina) 1px 3px);
   }
 }

@@ -425,6 +425,10 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
       faixaTexto.setEnd(el, el.childNodes.length);
       const cont = continuacao(el);
       cont.append(faixaTexto.extractContents());
+      // a quebra caiu no começo de um trecho (ex.: <code>): não deixa a casca vazia no fim da linha
+      for (let ultimo = el.lastChild; ultimo && ehElemento(ultimo) && ultimo.hasAttribute('data-quebra') && !ultimo.textContent; ultimo = el.lastChild) {
+        ultimo.remove();
+      }
       return cont;
     }
   }

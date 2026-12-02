@@ -49,8 +49,8 @@ const rotuloNome = corte > 0 ? rotulo.slice(corte + 3) : rotulo;
 
 // Folhas empilhadas dos dois lados, como num livro aberto: sempre visíveis
 // (mínimo de 5 px), mais grossas do lado em que há mais páginas
-const PILHA = 9; // px, o que varia com o avanço no livro
-const pilhas = `--pilha-esq: ${Math.round(livro.progresso * PILHA) + 5}px; --pilha-dir: ${Math.round((1 - livro.progresso) * PILHA) + 5}px`;
+const PILHA = 10; // px, o que varia com o avanço no livro
+const pilhas = `--pilha-esq: ${Math.round(livro.progresso * PILHA) + 8}px; --pilha-dir: ${Math.round((1 - livro.progresso) * PILHA) + 8}px`;
 // Ordem das páginas, para o script saber para que lado virar (a capa vem antes de tudo)
 const ordem = [rotas.inicio, ...livro.hrefs];
 ---

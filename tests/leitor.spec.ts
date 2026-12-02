@@ -58,7 +58,7 @@ test.describe('nada cortado e conteúdo completo', () => {
 });
 
 test.describe('barra inferior', () => {
-  test('no computador, sem barra de páginas: indicador à esquerda, setas à direita e linha de progresso no alto do livro', async ({ page }, info) => {
+  test('no computador, sem barra de páginas: indicador à esquerda, setas à direita e número da página no alto, como num livro impresso', async ({ page }, info) => {
     test.skip(ehCelular(info.project.name), 'só no computador');
     await semMovimento(page);
     await irParaSecao(page, 'manual/parte-3/3-8-endereco-link-local-por-que-toda-interface-tem-um/');
@@ -71,19 +71,11 @@ test.describe('barra inferior', () => {
     expect(setas.x + setas.width).toBeGreaterThan(largura - largura / 6);
     await expect(page.locator('[data-status-paginas]')).toHaveText(/^pág\. 1 de \d+$/);
 
-    // linha de 3 px no topo da moldura, na cor da parte, que avança com as páginas
-    const linha = page.locator('.livro__progresso');
-    const caixa = (await linha.boundingBox())!;
+    // como um livro impresso: sem linha de progresso no alto; o número da página fica no alto, no canto de fora
+    await expect(page.locator('.livro__progresso')).toBeHidden();
+    const num = (await page.locator('.livro__num--dir').boundingBox())!;
     const livro = (await page.locator('[data-livro]').boundingBox())!;
-    expect(caixa.height).toBe(3);
-    expect(Math.abs(caixa.y - livro.y)).toBeLessThanOrEqual(1);
-    const fracao = () => page.locator('[data-progresso]').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--fracao')));
-    const antes = await fracao();
-    await page.keyboard.press('ArrowRight');
-    await expect.poll(fracao).toBeGreaterThan(antes);
-    await page.keyboard.press('End');
-    await expect.poll(fracao).toBe(1);
-    expect(await page.locator('[data-progresso]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(242, 183, 5)');
+    expect(num.y - livro.y).toBeLessThan(60);
   });
 });
 
