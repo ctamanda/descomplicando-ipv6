@@ -240,6 +240,8 @@ test.describe('capa no celular', () => {
     await page.setViewportSize(EM_PE);
     await page.goto('./');
     await page.waitForLoadState('networkidle');
+    // tocar na capa não pinta o realce azul do navegador por cima dela
+    expect(await page.locator('.capa__frente').evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-tap-highlight-color'))).toBe('rgba(0, 0, 0, 0)');
     await page.locator('.capa__frente').click();
     await expect(page.locator('.abrindo')).toHaveCount(1, { timeout: 3_000 });
     // o livro aberto (duas páginas) cabe na tela

@@ -31,7 +31,7 @@ export const PEDIDO = 'ipv6:abrir-capa';
 const CURVA_ABRIR = 'cubic-bezier(0.65, 0, 0.35, 1)';
 const CURVA_IR = 'cubic-bezier(0.4, 0, 0.2, 1)';
 const T_IR = 350;
-const T_ABRIR = 650;
+const T_ABRIR = 700;
 const T_CRUZAR = 200;
 
 type Caixa = { x: number; y: number; w: number; h: number };

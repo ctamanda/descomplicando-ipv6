@@ -125,6 +125,10 @@
 .capa__frente:focus-visible {
   outline-offset: 6px;
 }
+/* Tocar na capa (celular) não pinta o realce azul do navegador por cima dela */
+.capa__frente {
+  -webkit-tap-highlight-color: transparent;
+}
 .capa--abrindo .capa__frente {
   transition: none;
   pointer-events: none;

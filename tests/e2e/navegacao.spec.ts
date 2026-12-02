@@ -31,12 +31,22 @@ test('sumário: clicar numa seção folheia rápido até a primeira página dela
   await page.evaluate(() => {
     const w = window as unknown as { maxFolhas: number };
     w.maxFolhas = 0;
-    new MutationObserver(() => (w.maxFolhas = Math.max(w.maxFolhas, document.querySelectorAll('.livro__viradas .virada__folha').length))).observe(document.body, { childList: true, subtree: true });
+    const ww = w as unknown as { facesVazias: number };
+    ww.facesVazias = 0;
+    new MutationObserver(() => {
+      w.maxFolhas = Math.max(w.maxFolhas, document.querySelectorAll('.livro__viradas .virada__folha').length);
+      // nenhuma face de folha em branco (papel sem texto) durante o folhear
+      ww.facesVazias = Math.max(ww.facesVazias, document.querySelectorAll('.livro__viradas .virada__face:not(:has(.virada__copia))').length);
+    }).observe(document.body, { childList: true, subtree: true });
   });
   await page.locator('.pagina[data-visivel] a[href*="3-5-representacao"]').first().click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { maxFolhas: number }).maxFolhas), { timeout: 3_000 }).toBeGreaterThan(2);
   await expect(page).toHaveURL(/3-5-representacao/);
   await expect.poll(() => page.locator('.livro__viradas').count(), { timeout: 3_000 }).toBe(0);
+  // as folhas que giram mostram páginas com texto, nunca uma folha vazia
+  // (só se a própria dupla de destino tiver uma página em branco)
+  const duplaCheia = (await page.locator('.pagina[data-visivel]').count()) === 2;
+  if (duplaCheia) expect(await page.evaluate(() => (window as unknown as { facesVazias: number }).facesVazias), 'folhas vazias no folhear').toBe(0);
   expect((await visiveis(page)).some((v) => /3-5-representacao.*#0$/.test(v))).toBe(true);
   await expect(page.locator('[data-status]')).toContainText('3.5');
   await expect(page).toHaveTitle(/3\.5/);

@@ -9,8 +9,8 @@
  * Com uma página, a folha atual gira pela borda esquerda e revela a próxima.
  *
  * Folhear rápido (sumário, abas, links para longe): várias folhas giram em
- * sequência, cada uma um pouco depois da outra; as do meio são papel, como o
- * borrão de um livro folheado, e todas pousam já mostrando a página de destino.
+ * sequência, cada uma um pouco depois da outra. Nenhuma folha aparece vazia:
+ * as que levantam mostram a página de onde se sai, as que pousam a de destino.
  */
 
 const DURACAO = 620;
@@ -121,10 +121,9 @@ export function criarFolheador(livro: HTMLElement, texto: HTMLElement) {
     if (geo.colunas === 2) {
       const lista: HTMLElement[] = [];
       for (let i = 0; i < n; i++) {
-        // o verso de todas é a página nova: a primeira folha que pousa fica por cima das outras
-        const primeira = i === 0;
-        if (avancar) lista.push(folha('dir', face('dir', primeira ? antes[1] : null, 1), face('esq', depois[0], 0)));
-        else lista.push(folha('esq', face('esq', primeira ? antes[0] : null, 0), face('dir', depois[1], 1)));
+        // nenhuma folha vazia: a frente de todas é a página que sai, o verso é a que entra
+        if (avancar) lista.push(folha('dir', face('dir', antes[1], 1), face('esq', depois[0], 0)));
+        else lista.push(folha('esq', face('esq', antes[0], 0), face('dir', depois[1], 1)));
       }
       // a primeira folha fica por cima: as de papel saem de baixo dela
       const fixa = avancar ? face('esq', antes[0], 0) : face('dir', antes[1], 1);
@@ -133,14 +132,14 @@ export function criarFolheador(livro: HTMLElement, texto: HTMLElement) {
       mostrar();
     } else if (avancar) {
       const lista: HTMLElement[] = [];
-      for (let i = 0; i < n; i++) lista.push(folha('inteira', face('inteira', i === 0 ? antes[0] : null), face('inteira', null)));
+      for (let i = 0; i < n; i++) lista.push(folha('inteira', face('inteira', antes[0]), face('inteira', depois[0])));
       abrirCamada(...[...lista].reverse());
       lista.forEach((f, i) => girar(f, 0, -180, i * INTERVALO_RAPIDO, duracao));
       mostrar();
     } else {
       // voltando: a página anterior desce por cima da atual
       const lista: HTMLElement[] = [];
-      for (let i = 0; i < n; i++) lista.push(folha('inteira', face('inteira', i === n - 1 ? depois[0] : null), face('inteira', null)));
+      for (let i = 0; i < n; i++) lista.push(folha('inteira', face('inteira', depois[0]), face('inteira', antes[0])));
       abrirCamada(...lista);
       lista.forEach((f, i) => girar(f, -180, 0, i * INTERVALO_RAPIDO, duracao));
       aoTerminar = mostrar;
