@@ -25,6 +25,8 @@ body {
   font-family: var(--fonte-texto);
   font-size: 1.0625rem;
   line-height: 1.6;
+  /* palavras longas (endereços IPv6) quebram dentro do espaço, nunca vazam da tela */
+  overflow-wrap: break-word;
 }
 
 @media (min-width: 48rem) {

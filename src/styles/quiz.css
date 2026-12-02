@@ -1595,3 +1595,9 @@
     --alt-fundo: #1f5490;
   }
 }
+
+/* Endereços IPv6 longos no enunciado, nas alternativas e no resultado quebram dentro do espaço */
+.quiz-pagina :is(.quiz__enunciado, .alternativa__texto, .quiz__explicacao, .res__enunciado, .res__errada p, .res__grupo summary) {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

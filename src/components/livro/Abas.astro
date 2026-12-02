@@ -23,7 +23,6 @@ const secoesDaParte = (chave: string) =>
       href={a.href}
       aria-current={a.chave === atual ? 'true' : undefined}
       data-aba-secoes={a.tipo === 'parte' ? secoesDaParte(a.chave) : undefined}
-      data-cor-parte={a.tipo === 'parte' ? a.marca : undefined}
     >
       <span class="aba__marca" aria-hidden="true">
         {a.tipo === 'sumario' ? (

@@ -261,3 +261,97 @@ test.describe('capa no celular', () => {
     expect(erros).toEqual([]);
   });
 });
+
+/** Algum elemento passa da largura da tela (fora de áreas que rolam para o lado)? */
+function vazamentos(page: Page) {
+  return page.evaluate(() => {
+    const largura = document.documentElement.clientWidth;
+    const erros: string[] = [];
+    if (document.documentElement.scrollWidth > largura) erros.push(`página com ${document.documentElement.scrollWidth}px`);
+    const rola = (el: Element) => {
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowX;
+        if (o === 'auto' || o === 'scroll') return a;
+      }
+      return null;
+    };
+    for (const el of document.querySelectorAll<HTMLElement>('main *')) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('[hidden], .visualmente-oculto, dialog:not([open])')) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const box = (rola(el) ?? el).getBoundingClientRect();
+      if (box.right > largura + 1 || box.left < -1) {
+        erros.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} "${(el.textContent ?? '').trim().slice(0, 40)}" (${Math.round(box.left)}..${Math.round(box.right)})`);
+        if (erros.length > 5) break;
+      }
+    }
+    // o texto também: uma palavra longa pode vazar da caixa sem aumentar a caixa
+    const andar = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
+    for (let n = andar.nextNode(); n && erros.length < 6; n = andar.nextNode()) {
+      const pai = n.parentElement!;
+      if (!n.textContent!.trim() || pai.closest('[hidden], .visualmente-oculto, dialog:not([open])')) continue;
+      if (rola(pai)) continue;
+      const faixa = document.createRange();
+      faixa.selectNodeContents(n);
+      for (const r of faixa.getClientRects()) {
+        if (r.width && (r.right > largura + 1 || r.left < -1)) {
+          erros.push(`texto "${n.textContent!.trim().slice(0, 40)}" (${Math.round(r.left)}..${Math.round(r.right)})`);
+          break;
+        }
+      }
+    }
+    return erros;
+  });
+}
+
+for (const largura of [320, 390]) {
+  test.describe(`nada sai da tela em ${largura} px`, () => {
+    test.use({ viewport: { width: largura, height: 844 } });
+
+    test('páginas do site', async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const problemas: string[] = [];
+      for (const url of ['./', 'manual/', 'manual/parte-3/', 'sobre/', 'glossario/', 'download/', 'referencias/', 'exercicios/', 'quiz/']) {
+        await page.goto(url);
+        await esperarLivro(page);
+        problemas.push(...(await vazamentos(page)).map((e) => `${url}: ${e}`));
+      }
+      expect(problemas).toEqual([]);
+    });
+
+    test('todos os exercícios abertos, com as resoluções', async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('exercicios/');
+      await esperarLivro(page);
+      await page.evaluate(() => {
+        document.querySelectorAll<HTMLElement>('.exercicios__conteudo').forEach((c) => (c.hidden = false));
+        document.querySelectorAll<HTMLDetailsElement>('.exercicio details').forEach((d) => (d.open = true));
+      });
+      expect(await vazamentos(page)).toEqual([]);
+    });
+
+    test('todas as questões do Quiz (enunciado e alternativas)', async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('quiz/');
+      await esperarLivro(page);
+      await page.locator('[data-iniciar="quiz"]').click();
+      const total = await page.evaluate(() => JSON.parse(document.getElementById('dados-quiz')!.textContent!).questoes.length);
+      const problemas: string[] = [];
+      for (let i = 0; i < total; i++) {
+        // cada questão do banco no lugar da atual, com o mesmo HTML do jogo
+        await page.evaluate((i) => {
+          const q = JSON.parse(document.getElementById('dados-quiz')!.textContent!).questoes[i];
+          document.querySelector('[data-enunciado]')!.textContent = q.enunciado;
+          const textos = document.querySelectorAll('.alternativa__texto');
+          q.alternativas.forEach((a: string, k: number) => textos[k] && (textos[k].textContent = a));
+        }, i);
+        problemas.push(...(await vazamentos(page)).map((e) => `questão ${i + 1}: ${e}`));
+      }
+      expect(problemas).toEqual([]);
+    });
+  });
+}

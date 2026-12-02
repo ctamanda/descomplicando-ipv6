@@ -728,28 +728,27 @@
   transform: translateX(3px);
 }
 .aba--sumario {
-  background: #d7f0e0;
-  color: #17603a;
+  background: #b9ecd0;
+  color: #0f5a32;
 }
 .aba--parte {
-  /* cada parte na sua cor (tokens.css), num tom claro; a aberta, na cor cheia */
-  background: color-mix(in srgb, var(--parte) 22%, var(--pagina));
-  color: var(--parte-texto);
+  background: #c4dbf5;
+  color: #123c6b;
 }
 .aba--apendice {
-  background: #fdeaa7;
-  color: #5b4300;
+  background: #fcdc6e;
+  color: #4d3800;
 }
 .aba--atual {
   width: 2.75rem;
 }
 .aba--sumario.aba--atual {
-  background: #1f8a4d;
-  color: #fff;
+  background: #2fb36a;
+  color: #08321b;
 }
 .aba--parte.aba--atual {
-  background: var(--parte);
-  color: var(--parte-sobre);
+  background: #123c6b;
+  color: #fff;
 }
 .aba--apendice.aba--atual {
   background: var(--amarelo);
@@ -793,11 +792,15 @@
   transform: translate(0, -50%);
 }
 /* Abas no modo escuro: tons fundos da mesma família de cor */
-:root[data-theme='escuro'] .aba--sumario:not(.aba--atual) { background: #1d4a36; color: #a3e3c0; }
-:root[data-theme='escuro'] .aba--apendice:not(.aba--atual) { background: #5b4a14; color: #ffe38f; }
+:root[data-theme='escuro'] .aba--sumario:not(.aba--atual) { background: #1f6b43; color: #c9f5dc; }
+:root[data-theme='escuro'] .aba--parte:not(.aba--atual) { background: #24578f; color: #e1edfa; }
+:root[data-theme='escuro'] .aba--apendice:not(.aba--atual) { background: #7a5f0c; color: #ffeaa6; }
+:root[data-theme='escuro'] .aba--parte.aba--atual { background: #8fb4dd; color: #0f2a4a; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='claro']) .aba--sumario:not(.aba--atual) { background: #1d4a36; color: #a3e3c0; }
-  :root:not([data-theme='claro']) .aba--apendice:not(.aba--atual) { background: #5b4a14; color: #ffe38f; }
+  :root:not([data-theme='claro']) .aba--sumario:not(.aba--atual) { background: #1f6b43; color: #c9f5dc; }
+  :root:not([data-theme='claro']) .aba--parte:not(.aba--atual) { background: #24578f; color: #e1edfa; }
+  :root:not([data-theme='claro']) .aba--apendice:not(.aba--atual) { background: #7a5f0c; color: #ffeaa6; }
+  :root:not([data-theme='claro']) .aba--parte.aba--atual { background: #8fb4dd; color: #0f2a4a; }
 }
 @media (prefers-reduced-motion: reduce) {
   .aba,
@@ -811,8 +814,9 @@
   display: none;
 }
 @media screen {
+  /* (só no celular: no livro aberto do computador e do tablet ela não aparece) */
   .js .livro[data-modo='paginado'] .livro__progresso {
-    display: block;
+    display: none;
     position: absolute;
     z-index: 4;
     top: 0;
@@ -922,6 +926,7 @@
 
   /* Linha de progresso de leitura, logo abaixo do cabeçalho */
   .js .livro[data-modo='paginado'] .livro__progresso {
+    display: block;
     position: fixed;
     z-index: 21;
     top: calc(var(--cabecalho) + env(safe-area-inset-top));
@@ -1099,5 +1104,27 @@
     opacity: 1;
     transform: none;
     transition: none;
+  }
+}
+
+/* ---------- Livro aberto (computador): folhas dos dois lados e sombra na lombada ---------- */
+@media screen and (min-width: 64rem) {
+  .js .livro[data-colunas='2'] {
+    background:
+      linear-gradient(
+        to right,
+        transparent 0 calc(50% - 3.5rem),
+        rgb(18 60 107 / 0.045) calc(50% - 1.2rem),
+        rgb(18 60 107 / 0.11) 50%,
+        rgb(18 60 107 / 0.045) calc(50% + 1.2rem),
+        transparent calc(50% + 3.5rem)
+      ),
+      var(--pagina);
+  }
+  .js .livro__pilha--esq,
+  .js .livro__pilha--dir {
+    top: 4px;
+    bottom: 4px;
+    box-shadow: 0 6px 14px -8px rgb(18 60 107 / 0.35);
   }
 }
