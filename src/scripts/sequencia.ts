@@ -2,15 +2,16 @@
  * O livro inteiro como uma sequência de páginas, sem tela (testado em
  * tests/unidade/sequencia.test.ts). Cada entrada do livro (sumário, aberturas,
  * seções, apêndices) ocupa `contagem` páginas seguidas; a numeração é contínua
- * do início ao fim.
+ * do início ao fim, a partir de 1.
  *
- * Duas páginas por vez (computador): a "casa" 0 é o verso da capa (em branco,
- * sem número) e a página 1 fica à direita, como num livro impresso: páginas
- * ímpares à direita, pares à esquerda. Uma entrada que abre uma parte começa
- * sempre à direita; se cairia à esquerda, essa página fica em branco (conta na
- * numeração, mas o número não aparece). As seções seguem logo na página
- * seguinte, de qualquer lado: uma dupla pode ter o fim de uma seção à esquerda
- * e o começo da próxima à direita.
+ * Duas páginas por vez (computador): a dupla v mostra as "casas" 2v (esquerda)
+ * e 2v+1 (direita); a página da casa c tem o número c+1. Cada entrada que abre
+ * uma parte (Sumário, Apresentação, partes 1 a 6, apêndices e Referências)
+ * começa na página da ESQUERDA de uma dupla nova, então duas partes nunca
+ * dividem a mesma dupla. Se a parte anterior acabou numa página da esquerda, a
+ * da direita fica em branco (conta na numeração, mas o número não aparece);
+ * fora isso, nenhuma página em branco. As seções seguem logo na página
+ * seguinte, de qualquer lado.
  *
  * Uma página por vez (tablet): sem páginas em branco, numeração a partir de 1.
  *
@@ -39,19 +40,18 @@ export type Sequencia = {
 export function montarSequencia(itens: ItemSequencia[], colunas: 1 | 2): Sequencia {
   const inicio: number[] = [];
   const brancas = new Set<number>();
-  let casa = 1; // a casa 0 é o verso da capa (duas colunas) ou não existe (uma coluna)
+  let casa = 0;
   let quebra = false;
   for (const item of itens) {
     if (item.externa || item.contagem <= 0) {
       inicio.push(-1);
-      if (item.externa && casa > 1) quebra = true;
+      if (item.externa && casa > 0) quebra = true;
       continue;
     }
-    // Depois de uma página à parte (Exercícios, Quiz), uma dupla nova: o fim da
-    // entrada anterior não divide a dupla com a seguinte (a seta passa por elas)
-    if (colunas === 2 && quebra && casa % 2 === 1) brancas.add(casa++);
+    // parte nova (ou depois de Exercícios/Quiz): começa na esquerda de uma dupla nova;
+    // se a anterior acabou na esquerda, a direita fica em branco
+    if (colunas === 2 && (item.iniciaParte || quebra) && casa % 2 === 1) brancas.add(casa++);
     quebra = false;
-    if (colunas === 2 && item.iniciaParte && casa % 2 === 0) brancas.add(casa++);
     inicio.push(casa);
     casa += item.contagem;
   }
@@ -65,25 +65,30 @@ export function montarSequencia(itens: ItemSequencia[], colunas: 1 | 2): Sequenc
       pagina[inicio[i] + k] = k;
     }
   });
-  const viradas = colunas === 2 ? Math.ceil(casas / 2) : Math.max(1, casas - 1);
-  return { colunas, inicio, brancas, casas, viradas, total: casas - 1, dono, pagina };
+  const viradas = Math.max(1, colunas === 2 ? Math.ceil(casas / 2) : casas);
+  return { colunas, inicio, brancas, casas, viradas, total: casas, dono, pagina };
 }
 
 /** As casas mostradas numa virada: [esquerda, direita] no computador, [única] no tablet. Casa além do fim: -1. */
 export function casasDaVirada(s: Sequencia, v: number): number[] {
-  if (s.colunas === 2) return [2 * v, 2 * v + 1 < s.casas ? 2 * v + 1 : -1];
-  return [v + 1 < s.casas ? v + 1 : -1];
+  if (s.colunas === 2) return [2 * v < s.casas ? 2 * v : -1, 2 * v + 1 < s.casas ? 2 * v + 1 : -1];
+  return [v < s.casas ? v : -1];
 }
 
 export function viradaDaCasa(s: Sequencia, casa: number) {
-  return s.colunas === 2 ? Math.floor(casa / 2) : casa - 1;
+  return s.colunas === 2 ? Math.floor(casa / 2) : casa;
 }
 
-/** Entrada dona de uma virada: a da página da direita (onde começa a próxima seção) ou, se não houver, a da esquerda. */
+/**
+ * Entrada dona de uma virada (a "página aberta": endereço, barra, aba): a que
+ * começa mais à esquerda na dupla (a abertura de uma parte, ou a seção que
+ * começa ao lado do fim da anterior); se nenhuma começa ali, a da direita.
+ */
 export function donoDaVirada(s: Sequencia, v: number): number {
-  const casas = casasDaVirada(s, v).filter((c) => c >= 0);
-  for (let i = casas.length - 1; i >= 0; i--) if (s.dono[casas[i]] >= 0) return s.dono[casas[i]];
-  return -1;
+  const casas = casasDaVirada(s, v).filter((c) => c >= 0 && s.dono[c] >= 0);
+  const comeca = casas.find((c) => s.pagina[c] === 0);
+  if (comeca !== undefined) return s.dono[comeca];
+  return casas.length ? s.dono[casas[casas.length - 1]] : -1;
 }
 
 export function primeiraVirada(s: Sequencia, entrada: number) {
@@ -101,13 +106,13 @@ export function viradaDaPagina(s: Sequencia, entrada: number, k: number) {
 
 /** Número impresso na página da casa (vazio para casas em branco e fora do livro). */
 export function numeroDaCasa(s: Sequencia, casa: number): string {
-  if (casa < 1 || casa >= s.casas || s.brancas.has(casa) || s.dono[casa] < 0) return '';
-  return String(casa);
+  if (casa < 0 || casa >= s.casas || s.brancas.has(casa) || s.dono[casa] < 0) return '';
+  return String(casa + 1);
 }
 
 /** Primeira página numerada visível na virada (para "pág. X de N"). */
 export function primeiroNumero(s: Sequencia, v: number): number {
-  for (const c of casasDaVirada(s, v)) if (numeroDaCasa(s, c)) return c;
+  for (const c of casasDaVirada(s, v)) if (numeroDaCasa(s, c)) return c + 1;
   return 0;
 }
 

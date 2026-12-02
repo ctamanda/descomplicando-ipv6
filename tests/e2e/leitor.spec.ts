@@ -125,3 +125,15 @@ test.describe('virar páginas', () => {
     expect((depois.texto.match(PALAVRA) ?? []).join(' ')).toContain(palavras);
   });
 });
+
+test('no fim de cada seção, o botão "Marcar como lida" aparece (inclusive quando a seção seguinte não está na mesma dupla)', async ({ page }, info) => {
+  test.skip(info.project.name.startsWith('iphone'), 'no celular: celular.spec.ts');
+  await semMovimento(page);
+  for (const url of ['manual/parte-4/4-7-exercicios-de-interpretacao-e-calculo/', SECAO_COMUM]) {
+    await irParaSecao(page, url);
+    await page.keyboard.press('End');
+    const botao = page.locator(`.pagina[data-visivel] [data-marcar-lida]`).first();
+    await expect(botao).toBeVisible();
+    await expect(botao).toHaveClass(/pronto/);
+  }
+});

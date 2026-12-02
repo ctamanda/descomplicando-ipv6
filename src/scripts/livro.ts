@@ -421,7 +421,18 @@ export function iniciarLivro() {
 
   // ---------------------------------------------------------------- mostrar
   /** Põe na tela as páginas da virada atual (as outras ficam escondidas ou fora do documento). */
+  /** Algum gabarito da entrada abriu ou fechou sem o leitor repaginar (ex.: fora do documento)? */
+  const detalhesMudaram = (e: Entrada) => e.paginas.some((p) => [...p.querySelectorAll('details')].some((d) => estadoDetalhes.get(d) !== d.open));
+
   function mostrar() {
+    // antes de mostrar, as entradas da virada estão paginadas com os gabaritos como estão agora
+    let mudou = false;
+    for (const e of entradasDaVirada(atual)) if (e.medida === medida && detalhesMudaram(e) && paginarEntrada(e)) mudou = true;
+    if (mudou) {
+      const a = leitura ?? ancora();
+      montar();
+      atual = resolver({ entrada: a.entrada, caractere: a.caractere });
+    }
     const casas = casasDaVirada(seq, atual);
     const vivas = new Set<Entrada>([...entradasDaVirada(atual - 1), ...entradasDaVirada(atual), ...entradasDaVirada(atual + 1)]);
     for (const f of [...vista.children]) if (![...vivas].some((e) => e.faixa === f)) f.remove();
@@ -435,13 +446,15 @@ export function iniciarLivro() {
       if (p) {
         p.style.left = `${col * (largura + vao)}px`;
         p.dataset.pagina = numeroDaCasa(seq, c);
-        p.setAttribute('aria-label', `Página ${c}`);
+        p.setAttribute('aria-label', `Página ${c + 1}`);
         p.setAttribute('data-visivel', '');
         p.inert = false;
       }
       return p;
     });
     livro!.dataset.virada = String(atual);
+    // botões "Marcar como lida" e marcadores das listas das páginas que entraram na tela
+    iniciarLidas();
   }
 
   function atualizarInterface() {
@@ -544,7 +557,10 @@ export function iniciarLivro() {
       mostrar();
     }
     if (distancia > 0) document.dispatchEvent(new CustomEvent('livro:virada'));
-    definirDono(donoDaVirada(seq, atual), historia, hash);
+    // link direto para uma página do livro (sumário, abas, endereço): ela é a aberta,
+    // mesmo dividindo a dupla com outra (abertura da parte ao lado da primeira seção)
+    const pedida = 'entrada' in alvo && casasDaVirada(seq, atual).some((c) => c >= 0 && seq.dono[c] === alvo.entrada) ? alvo.entrada : -1;
+    definirDono(pedida >= 0 ? pedida : donoDaVirada(seq, atual), historia, hash);
     atualizarInterface();
     leitura = ancora();
     gravarAgora();
@@ -712,6 +728,16 @@ export function iniciarLivro() {
     folheador.terminar();
     pararDeslize();
     e.original = false;
+    // mudou numa página que não está à vista (ex.: entrada vizinha): repagina sem mover o leitor
+    const aVista = !!el.closest('.pagina[data-visivel]');
+    if (!aVista && !voltarAoInicio) {
+      const a = leitura ?? ancora();
+      if (paginarEntrada(e)) montar();
+      atual = resolver({ entrada: a.entrada, caractere: a.caractere });
+      mostrar();
+      atualizarInterface();
+      return;
+    }
     // marca o elemento para achá-lo depois de paginar de novo
     const marca = `livro-marca-${Date.now()}`;
     el.setAttribute('data-marca', marca);
@@ -1005,7 +1031,9 @@ export function iniciarLivro() {
     if (meu !== pedido || signal.aborted) return;
     atual = resolver(alvo);
     mostrar();
-    definirDono(donoDaVirada(seq, atual), 'replace', location.hash && hashInicial.length > 1 && hashInicial !== ULTIMA_PAGINA && hashInicial !== CONTINUAR ? hashInicial : '');
+    // a página do endereço continua sendo a aberta (mesmo dividindo a dupla com a abertura da parte)
+    const naDupla = casasDaVirada(seq, atual).some((c) => c >= 0 && seq.dono[c] === e.i);
+    definirDono(naDupla ? e.i : donoDaVirada(seq, atual), 'replace', location.hash && hashInicial.length > 1 && hashInicial !== ULTIMA_PAGINA && hashInicial !== CONTINUAR ? hashInicial : '');
     atualizarInterface();
     leitura = ancora();
     livro!.dataset.pronto = 'true';

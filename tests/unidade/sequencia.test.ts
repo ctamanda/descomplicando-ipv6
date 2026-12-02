@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { casasDaVirada, donoDaVirada, montarSequencia, numeroDaCasa, primeiraVirada, primeiroNumero, ultimaVirada, viradaDaPagina } from '../../src/scripts/sequencia';
+import { casasDaVirada, donoDaVirada, montarSequencia, numeroDaCasa, primeiraVirada, primeiroNumero, ultimaVirada, viradaDaPagina, type ItemSequencia } from '../../src/scripts/sequencia';
 
-// sumário (3 págs, parte), apresentação (2, parte), parte 1 (2, parte), 1.1 (3), 1.2 (2), exercícios (externa), glossário (4, parte)
-const itens = [
+// sumário (3 págs, parte), apresentação (2, parte), parte 1 (2, parte), 1.1 (3), 1.2 (2), exercícios (à parte), glossário (4, parte)
+const itens: ItemSequencia[] = [
   { contagem: 3, iniciaParte: true },
   { contagem: 2, iniciaParte: true },
   { contagem: 2, iniciaParte: true },
@@ -12,61 +12,94 @@ const itens = [
   { contagem: 4, iniciaParte: true },
 ];
 
+/** Grupo (parte) de cada entrada: a última entrada que abre parte até ela. */
+function grupos(lista: ItemSequencia[]) {
+  let g = -1;
+  return lista.map((x, i) => (x.iniciaParte ? (g = i) : g));
+}
+
 describe('livro de duas páginas (computador)', () => {
   const s = montarSequencia(itens, 2);
-  it('a página 1 fica à direita, depois do verso da capa', () => {
+  it('o Sumário abre o livro na página da esquerda da primeira dupla, numerada 1', () => {
+    expect(s.inicio[0]).toBe(0);
     expect(casasDaVirada(s, 0)).toEqual([0, 1]);
-    expect(numeroDaCasa(s, 0)).toBe('');
-    expect(numeroDaCasa(s, 1)).toBe('1');
-    expect(s.inicio[0]).toBe(1);
+    expect(numeroDaCasa(s, 0)).toBe('1');
+    expect(numeroDaCasa(s, 1)).toBe('2');
   });
-  it('cada parte começa numa página da direita (ímpar), com página em branco antes se preciso', () => {
-    for (const i of [0, 1, 2, 6]) expect(s.inicio[i] % 2, `entrada ${i}`).toBe(1);
-    // sumário 1-3, branca 4, apresentação 5-6, parte 1 7-8, 1.1 9-11, 1.2 12-13, glossário 15 (14 em branco)
-    expect([...s.brancas]).toEqual([4, 14]);
-    expect(s.inicio).toEqual([1, 5, 7, 9, 12, -1, 15]);
+
+  it('regra 1: cada parte, apêndice e as Referências começam na página da ESQUERDA de uma dupla nova', () => {
+    for (const i of [0, 1, 2, 6]) expect(s.inicio[i] % 2, `entrada ${i}`).toBe(0);
   });
-  it('seções seguem na página seguinte, de qualquer lado', () => {
+
+  it('regra 2: uma parte nunca fica na mesma dupla que outra', () => {
+    const g = grupos(itens);
+    for (let v = 0; v < s.viradas; v++) {
+      const daDupla = new Set(casasDaVirada(s, v).filter((c) => c >= 0 && s.dono[c] >= 0).map((c) => g[s.dono[c]]));
+      expect(daDupla.size, `dupla ${v}`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('regra 3: página em branco só à direita, quando a parte acabou na esquerda e a próxima vem logo depois', () => {
+    const g = grupos(itens);
+    // sumário 0-2 (acaba na esquerda: 3 em branco), apresentação 4-5, parte 1 6-7, 1.1 8-10, 1.2 11-12 (acaba na esquerda: 13 em branco), glossário 14-17
+    expect([...s.brancas]).toEqual([3, 13]);
+    for (const b of s.brancas) {
+      expect(b % 2, 'em branco só na direita').toBe(1);
+      const antes = s.dono[b - 1];
+      const depois = s.dono[b + 1];
+      expect(itens[depois].iniciaParte, 'depois da página em branco começa uma parte').toBe(true);
+      expect(g[antes]).not.toBe(g[depois]);
+      expect(s.pagina[b - 1], 'antes dela, a última página da parte anterior').toBe(itens[antes].contagem - 1);
+    }
+    expect(s.inicio).toEqual([0, 4, 6, 8, 11, -1, 14]);
+  });
+
+  it('regra 3: sem página em branco quando a parte anterior acaba na direita', () => {
+    const t = montarSequencia([{ contagem: 2, iniciaParte: true }, { contagem: 3, iniciaParte: true }, { contagem: 1 }, { contagem: 3, iniciaParte: true }], 2);
+    expect([...t.brancas]).toEqual([]);
+    expect(t.inicio).toEqual([0, 2, 5, 6]);
+  });
+
+  it('seções seguem como antes: na página logo depois da anterior, de qualquer lado', () => {
     expect(s.inicio[3]).toBe(s.inicio[2] + 2);
-    expect(s.inicio[4] % 2).toBe(0); // 1.2 começa à esquerda
+    expect(s.inicio[4]).toBe(s.inicio[3] + 3);
+    expect(s.inicio[4] % 2).toBe(1); // 1.2 começa na direita, ao lado do fim da 1.1
   });
-  it('numeração contínua: cada casa usada tem o número da sua posição', () => {
+
+  it('numeração contínua: as páginas em branco contam, mas não mostram número', () => {
     const numeros = [];
     for (let c = 0; c < s.casas; c++) numeros.push(numeroDaCasa(s, c));
-    expect(numeros).toEqual(['', '1', '2', '3', '', '5', '6', '7', '8', '9', '10', '11', '12', '13', '', '15', '16', '17', '18']);
+    expect(numeros).toEqual(['1', '2', '3', '', '5', '6', '7', '8', '9', '10', '11', '12', '13', '', '15', '16', '17', '18']);
     expect(s.total).toBe(18);
   });
+
   it('primeira e última virada de cada entrada; dono da virada é a página da direita', () => {
     expect(primeiraVirada(s, 0)).toBe(0);
     expect(ultimaVirada(s, 0, 3)).toBe(1);
-    expect(primeiraVirada(s, 4)).toBe(6); // dupla [12, 13]
-    expect(ultimaVirada(s, 3, 3)).toBe(5); // 11 à direita
-    expect(donoDaVirada(s, 0)).toBe(0);
-    expect(donoDaVirada(s, 2)).toBe(1); // [4 branca, 5 apresentação]
+    expect(donoDaVirada(s, 1)).toBe(0); // [sumário p. 3, em branco]
+    expect(primeiraVirada(s, 1)).toBe(2);
+    expect(donoDaVirada(s, 5)).toBe(4); // [1.1 última, 1.2 primeira]
     expect(primeiraVirada(s, 5)).toBe(-1); // externa
-    expect(viradaDaPagina(s, 6, 3)).toBe(9);
-    expect(s.viradas).toBe(10);
+    expect(viradaDaPagina(s, 6, 3)).toBe(8);
+    expect(s.viradas).toBe(9);
     expect(primeiroNumero(s, 2)).toBe(5);
   });
-  it('dupla mista: fim de uma seção à esquerda e começo da próxima à direita', () => {
-    const m = montarSequencia([{ contagem: 1, iniciaParte: true }, { contagem: 2 }, { contagem: 3 }], 2);
-    // 1 | 2,3 | 4,5,6
-    expect(casasDaVirada(m, 1)).toEqual([2, 3]);
-    expect(m.dono[2]).toBe(1);
-    expect(m.dono[3]).toBe(1);
-    expect(donoDaVirada(m, 2)).toBe(2);
-    expect(casasDaVirada(m, 3)).toEqual([6, -1]); // última página sozinha à esquerda
+
+  it('Exercícios e Quiz (à parte) não dividem a dupla: o fim da 1.2 fica com a direita em branco e o Glossário abre a dupla seguinte', () => {
+    expect(casasDaVirada(s, 6)).toEqual([12, 13]);
+    expect(s.dono[13]).toBe(-1);
+    expect(casasDaVirada(s, 7)).toEqual([14, 15]);
+    expect(s.dono[14]).toBe(6);
   });
 });
 
-describe('páginas à parte (Exercícios e Quiz) no meio do livro', () => {
-  it('a entrada depois delas começa numa dupla nova, nunca na mesma dupla do fim da anterior', () => {
-    // sumário 1-3, seção 4 (esquerda), Exercícios (à parte), glossário (parte)
-    const s = montarSequencia([{ contagem: 3, iniciaParte: true }, { contagem: 1 }, { contagem: 0, externa: true }, { contagem: 2, iniciaParte: true }], 2);
-    expect(s.inicio[3]).toBe(7);
-    expect([...s.brancas]).toEqual([5, 6]);
-    expect(donoDaVirada(s, 2)).toBe(1); // [4 seção, 5 em branco]: a seta seguinte vai para os Exercícios
-    expect(casasDaVirada(s, 3)).toEqual([6, 7]);
+describe('página aberta (endereço, barra, aba) de cada dupla', () => {
+  it('abertura de parte de uma página só, com a primeira seção ao lado: a dupla é da parte', () => {
+    const s = montarSequencia([{ contagem: 1, iniciaParte: true }, { contagem: 3 }, { contagem: 2 }], 2);
+    expect(casasDaVirada(s, 0)).toEqual([0, 1]);
+    expect(donoDaVirada(s, 0)).toBe(0);
+    expect(donoDaVirada(s, 1)).toBe(1); // [seção p. 2, seção p. 3]
+    expect(donoDaVirada(s, 2)).toBe(2); // [seção seguinte começa à esquerda]
   });
 });
 
@@ -74,10 +107,10 @@ describe('livro de uma página (tablet)', () => {
   const s = montarSequencia(itens, 1);
   it('sem páginas em branco, numeração de 1 em diante', () => {
     expect(s.brancas.size).toBe(0);
-    expect(s.inicio).toEqual([1, 4, 6, 8, 11, -1, 13]);
+    expect(s.inicio).toEqual([0, 3, 5, 7, 10, -1, 12]);
     expect(s.viradas).toBe(16);
-    expect(casasDaVirada(s, 0)).toEqual([1]);
-    expect(numeroDaCasa(s, 16)).toBe('16');
+    expect(casasDaVirada(s, 0)).toEqual([0]);
+    expect(numeroDaCasa(s, 15)).toBe('16');
     expect(primeiraVirada(s, 6)).toBe(12);
   });
 });

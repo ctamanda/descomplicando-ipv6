@@ -4,7 +4,9 @@
  *  - nenhum texto, título ou figura sobreposto a outro;
  *  - nada cortado no fim da página nem além da largura da tela;
  *  - nenhuma página vazia por engano;
- *  - numeração correta e contínua; cada parte começa numa página da direita.
+ *  - numeração correta e contínua; cada parte, apêndice e as Referências começam
+ *    na página da esquerda de uma dupla nova; nunca duas partes na mesma dupla;
+ *    página em branco só à direita, quando a parte acabou na esquerda.
  * Em cada troca de seção e de parte: sem recarregar a página, sem fade, sem
  * piscar o cabeçalho, as abas e a barra inferior.
  */
@@ -12,7 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { coletarErros, esperarLivro, semMovimento, verificarTela } from './utilitarios';
 
 const ehCelular = (nome: string) => nome.startsWith('iphone');
-/** Entradas que abrem uma parte (Livro.astro): começam numa página da direita. */
+/** Entradas que abrem uma parte (Livro.astro): começam na página da esquerda de uma dupla nova. */
 const ABREM_PARTE = /\/(manual|sobre|manual\/parte-\d+|glossario|download|referencias)\/$/;
 
 type Moldura = { piscou: string[]; transicoes: number };
@@ -131,16 +133,47 @@ test('o livro inteiro, página por página, do Sumário às Referências', async
           })),
         };
       });
+      // numeração: na dupla v, a página da esquerda é a 2v+1 e a da direita a 2v+2
       for (const p of dupla.paginas) {
-        const esperado = duas ? 2 * dupla.virada + (p.esquerda ? 0 : 1) : dupla.virada + 1;
+        const esperado = duas ? 2 * dupla.virada + (p.esquerda ? 1 : 2) : dupla.virada + 1;
         if (p.numero !== esperado) problemas.push(`${onde}: página ${p.numero} no lugar da ${esperado}`);
-        if (p.k === 0 && duas && ABREM_PARTE.test(p.entrada) && p.esquerda) problemas.push(`${p.entrada} começa numa página da esquerda`);
+        // regra 1: parte, apêndice, Referências (e Sumário, Apresentação) começam na ESQUERDA
+        if (p.k === 0 && duas && ABREM_PARTE.test(p.entrada) && !p.esquerda) problemas.push(`${p.entrada} começa numa página da direita`);
+      }
+      if (duas) {
+        const info = await page.evaluate((hrefs) => {
+          const entradas: { href: string; iniciaParte?: boolean; externa?: boolean }[] = JSON.parse(document.getElementById('livro-entradas')!.textContent!);
+          let grupo = '';
+          const grupoDe: Record<string, string> = {};
+          entradas.forEach((e) => {
+            if (e.iniciaParte) grupo = e.href;
+            grupoDe[e.href] = grupo;
+          });
+          return hrefs.map((h) => {
+            const i = entradas.findIndex((e) => e.href === h);
+            const prox = entradas[i + 1];
+            return {
+              grupo: grupoDe[h],
+              total: document.querySelectorAll(`.livro__paginas[data-entrada="${h}"] .pagina`).length,
+              depoisVemParte: !prox || !!prox.iniciaParte || !!prox.externa,
+            };
+          });
+        }, dupla.paginas.map((p) => p.entrada));
+        // regra 2: uma parte nunca na mesma dupla que outra
+        if (new Set(info.map((x) => x.grupo)).size > 1) problemas.push(`${onde}: duas partes na mesma dupla (${dupla.paginas.map((p) => p.entrada).join(' + ')})`);
+        // regra 3: página em branco só à direita, depois da última página de uma parte que acabou na esquerda
+        if (dupla.paginas.length === 1) {
+          const [p] = dupla.paginas;
+          const [x] = info;
+          const permitida = p.esquerda && p.k === x.total - 1 && x.depoisVemParte;
+          if (!permitida) problemas.push(`${onde}: página em branco não permitida ao lado de ${p.entrada} pág. ${p.k + 1}`);
+        }
       }
       const numeros = dupla.paginas.map((p) => p.numero);
-      // salto na numeração só por página em branco, e só antes do começo de uma parte
+      // salto na numeração só por uma página em branco, e só antes do começo de uma parte
       const primeira = dupla.paginas.find((p) => p.numero === Math.min(...numeros));
       const comecaParte = !!primeira && primeira.k === 0 && ABREM_PARTE.test(primeira.entrada);
-      if (numeros.length && Math.min(...numeros) !== anteriorUltimo + 1 && !(duas && comecaParte && Math.min(...numeros) <= anteriorUltimo + 3)) {
+      if (numeros.length && Math.min(...numeros) !== anteriorUltimo + 1 && !(duas && comecaParte && Math.min(...numeros) === anteriorUltimo + 2)) {
         problemas.push(`${onde}: depois da página ${anteriorUltimo} veio a ${Math.min(...numeros)}`);
       }
       if (numeros.length) anteriorUltimo = Math.max(...numeros);
