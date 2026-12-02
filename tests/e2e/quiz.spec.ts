@@ -56,11 +56,11 @@ test.describe('Quiz', () => {
       await page.locator('[data-fechar-gaveta]').click();
     }
     await page.locator('[data-virar="anterior"]').click();
-    await page.waitForURL(/exercicios/);
+    await expect(page).toHaveURL(/exercicios/);
     await page.goto('quiz/');
     await esperarLivro(page);
     await page.locator('[data-virar="proxima"]').click();
-    await page.waitForURL(/glossario/);
+    await expect(page).toHaveURL(/glossario/);
   });
 
   test('modo Quiz: 15 questões, explicação e revisão a cada resposta, resultados e melhor resultado', async ({ page }) => {
@@ -101,7 +101,9 @@ test.describe('Quiz', () => {
     expect(relogio.width).toBeLessThanOrEqual(44);
     expect(await page.locator('[data-segundos]').evaluate((el) => getComputedStyle(el).fontSize)).toBe('14px');
     const placar = (await page.locator('.placar').boundingBox())!;
-    expect(Math.abs(relogio.x + relogio.width - (placar.x + placar.width))).toBeLessThanOrEqual(2);
+    if (page.viewportSize()!.width >= 768) expect(Math.abs(relogio.x + relogio.width - (placar.x + placar.width))).toBeLessThanOrEqual(2);
+    // no celular, o relógio fica na mesma linha dos pontos
+    else expect(Math.abs(relogio.y + relogio.height / 2 - (placar.y + placar.height / 2))).toBeLessThanOrEqual(placar.height / 2);
     await page.clock.runFor(30_000);
     await expect(page.locator('[data-cronometro]')).toHaveAttribute('data-faixa', 'azul');
     // nos últimos 5 segundos: amarelo e depois vermelho

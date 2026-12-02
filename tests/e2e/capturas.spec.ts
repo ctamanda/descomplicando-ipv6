@@ -3,7 +3,7 @@
  * Roda só quando pedido: CAPTURAS=depois npx playwright test capturas
  * As imagens ficam em capturas/<CAPTURAS>/<projeto>/ (pasta ignorada pelo git).
  */
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { SECAO_COMUM, SECAO_COM_FIGURA, esperarLivro, responderQuizInteiro } from './utilitarios';
 
 const pasta = process.env.CAPTURAS;
@@ -35,7 +35,7 @@ for (const tema of ['claro', 'escuro'] as const) {
       await capa.click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `capturas/${pasta}/${p}/${tema}/02-capa-abrindo.png` });
-      await page.waitForURL(/manual|parte/, { timeout: 15_000 }).catch(() => {});
+      await expect(page).toHaveURL(/manual|parte/, { timeout: 15_000 }).catch(() => {});
       await esperarLivro(page);
       await salvar(page, '03-capa-aberta', p);
 

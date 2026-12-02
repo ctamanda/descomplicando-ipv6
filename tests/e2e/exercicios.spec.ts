@@ -11,11 +11,11 @@ test('moldura do leitor com rolagem; setas levam à última seção e ao Quiz', 
   await expect(page.locator('[data-livro]')).toHaveAttribute('data-modo', 'rolagem');
   await expect(page.locator('[data-status]')).toContainText('Exercícios');
   await page.locator('[data-virar="proxima"]').click();
-  await page.waitForURL(/quiz/);
+  await expect(page).toHaveURL(/quiz/);
   await page.goto('exercicios/');
   await esperarLivro(page);
   await page.locator('[data-virar="anterior"]').click();
-  await page.waitForURL(/6-6-proximos-passos/);
+  await expect(page).toHaveURL(/6-6-proximos-passos/);
 });
 
 test('contadores batem com o número real de exercícios', async ({ page }) => {

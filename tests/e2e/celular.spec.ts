@@ -54,6 +54,7 @@ test.describe('celular em pé: leitura corrida', () => {
   });
 
   test('abertura da seção: rótulo da parte, título e tempo de leitura', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' }); // a cor conferida é a do tema claro
     await abrir(page, SECAO_COM_FIGURA);
     await expect(page.locator('.chapeu')).toHaveText(/Parte 3/);
     await expect(page.locator('.titulo-secao')).toContainText('3.5');
@@ -86,13 +87,13 @@ test.describe('celular em pé: leitura corrida', () => {
     await expect(card).toContainText('2.3');
     await expect(page.locator('.praticar-link')).toHaveAttribute('href', /exercicios\/#ex-2-2$/);
     await card.click();
-    await page.waitForURL(/2-3-diferencas/);
+    await expect(page).toHaveURL(/2-3-diferencas/);
     await esperarLivro(page);
     expect(await page.evaluate(() => scrollY)).toBeLessThan(10);
     await page.locator('[data-virar="anterior"]').click();
-    await page.waitForURL(/2-2-por-que/);
+    await expect(page).toHaveURL(/2-2-por-que/);
     await page.locator('[data-virar="proxima"]').click();
-    await page.waitForURL(/2-3-diferencas/);
+    await expect(page).toHaveURL(/2-3-diferencas/);
   });
 
   test('ao voltar à seção, cai no mesmo ponto da rolagem', async ({ page }) => {
@@ -106,7 +107,7 @@ test.describe('celular em pé: leitura corrida', () => {
     // pela capa: "Continuar de onde parei" volta para o mesmo ponto
     await page.goto('./');
     await page.locator('[data-continuar]').click();
-    await page.waitForURL(/2-2-por-que/);
+    await expect(page).toHaveURL(/2-2-por-que/);
     await esperarLivro(page);
     await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBeGreaterThan(1700);
   });
@@ -249,7 +250,7 @@ test.describe('capa no celular', () => {
       document.getAnimations().flatMap((a) => ((a.effect as KeyframeEffect).getKeyframes?.() ?? []).flatMap((k) => Object.keys(k))),
     );
     for (const prop of animadas) expect(['transform', 'opacity', 'offset', 'easing', 'composite', 'computedOffset']).toContain(prop);
-    await page.waitForURL(/manual/, { timeout: 8_000 });
+    await expect(page).toHaveURL(/manual/, { timeout: 8_000 });
     await esperarLivro(page);
     await expect(page.locator('[data-livro]')).toHaveAttribute('data-corrido', '');
     await expect(page.locator('.cabecalho')).toBeVisible();

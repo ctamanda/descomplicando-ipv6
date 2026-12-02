@@ -47,6 +47,8 @@ async function amostrar(page: Page) {
       w.__amostras.push({
         t: performance.now() - t0,
         cena: livroCena ? caixa(livroCena) : null,
+        // todas as animações do livro da cena já terminaram (aberto e parado)?
+        parado: !!livroCena && [livroCena, ...livroCena.querySelectorAll('*')].every((el) => el.getAnimations().every((a) => a.playState === 'finished')),
         opCena: cena ? Number(getComputedStyle(cena).opacity) : 0,
         leitor: leitor ? caixa(leitor) : null,
         opLeitor: leitor ? Number(getComputedStyle(leitor).opacity) : 0,
@@ -56,16 +58,17 @@ async function amostrar(page: Page) {
     requestAnimationFrame(passo);
   });
 }
-type Amostra = { t: number; cena: number[] | null; opCena: number; leitor: number[] | null; opLeitor: number };
+type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number };
 
-test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobre a dupla do leitor', async ({ page }) => {
+test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobre a dupla do leitor', async ({ page }, info) => {
+  test.skip(info.project.name.startsWith('iphone'), 'no celular: celular.spec.ts (capa no celular)');
   const erros = coletarErros(page);
   await page.goto('./');
   await page.waitForLoadState('networkidle');
   await amostrar(page);
   await page.locator('.capa__frente').click();
   await expect(page.locator('.abrindo')).toHaveCount(1, { timeout: 3_000 });
-  await page.waitForURL(/\/manual\/$/);
+  await expect(page).toHaveURL(/\/manual\/$/);
   await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 4_000 });
   await page.waitForTimeout(3_100);
   const amostras: Amostra[] = await page.evaluate(() => (window as unknown as { __amostras: Amostra[] }).__amostras);
@@ -74,8 +77,10 @@ test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobr
   expect(com.at(-1)!.t - com[0].t).toBeLessThan(1700);
   // nenhum quadro sem nada: ou a cena, ou o leitor, sempre visíveis
   for (const a of amostras.filter((x) => x.t > com[0].t)) expect(a.opCena + a.opLeitor, `quadro em ${Math.round(a.t)} ms`).toBeGreaterThan(0.9);
-  // depois de abrir (1 s), o livro da cena não muda mais de posição
-  const depois = new Set(com.filter((a) => a.t > com[0].t + 1010).map((a) => a.cena!.join(',')));
+  // depois de abrir (animações terminadas), o livro da cena não muda mais de posição
+  const parados = com.filter((a) => a.parado);
+  expect(parados.length, 'o livro aberto fica parado antes do fade').toBeGreaterThan(0);
+  const depois = new Set(parados.map((a) => a.cena!.join(',')));
   expect(depois.size).toBeLessThanOrEqual(1);
   // o último quadro da cena coincide com a página do leitor (no computador, a página da direita)
   const fim = com.at(-1)!;
@@ -94,13 +99,14 @@ test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobr
   expect(erros).toEqual([]);
 });
 
-test('com movimento reduzido, só um fade da capa para o leitor', async ({ page }) => {
+test('com movimento reduzido, só um fade da capa para o leitor', async ({ page }, info) => {
+  test.skip(info.project.name.startsWith('iphone'), 'no celular: celular.spec.ts (capa no celular)');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
   await page.waitForLoadState('networkidle');
   await page.locator('.capa__frente').click();
   expect(await page.locator('.abrindo__livro').count()).toBe(0);
-  await page.waitForURL(/\/manual\/$/);
+  await expect(page).toHaveURL(/\/manual\/$/);
   await esperarLivro(page);
   await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 3_000 });
   await expect(page.locator('.pagina[data-pagina="1"]')).toHaveAttribute('data-visivel', '');
@@ -115,9 +121,10 @@ test('"Continuar de onde parei": o livro abre e o leitor aparece na página salv
   await page.waitForLoadState('networkidle');
   await expect(page.locator('[data-continuar]')).toHaveText('Continuar de onde parei');
   await page.locator('[data-continuar]').click();
-  await page.waitForURL(/2-2-por-que/);
+  await expect(page).toHaveURL(/2-2-por-que/);
   await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 4_000 });
   await esperarLivro(page);
-  const visiveis = await page.locator('.pagina[data-visivel]').evaluateAll((ps) => ps.map((p) => Number((p as HTMLElement).dataset.pagina)));
-  expect(Math.min(...visiveis)).toBeGreaterThan(1);
+  // a página salva (a segunda da seção), não a primeira
+  const visiveis = await page.locator('.pagina[data-visivel]').evaluateAll((ps) => ps.map((p) => `${(p as HTMLElement).dataset.entrada}#${(p as HTMLElement).dataset.k}`));
+  if (page.viewportSize()!.width >= 768) expect(visiveis.some((v) => /2-2-por-que.*#[1-9]/.test(v)), visiveis.join(' ')).toBe(true);
 });

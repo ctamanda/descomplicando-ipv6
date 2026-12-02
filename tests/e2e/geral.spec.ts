@@ -12,7 +12,7 @@ function arquivos(pasta: string, ext: RegExp): string[] {
 }
 
 test('nenhum travessão (—) no HTML gerado', async ({}, info) => {
-  test.skip(info.project.name !== 'desktop-1366', 'basta uma vez');
+  test.skip(info.project.name !== 'desktop-1366-claro', 'basta uma vez');
   test.skip(!existsSync('dist'), 'rode npm run build antes');
   const comTravessao = arquivos('dist', /\.(html|js)$/).filter((f) => readFileSync(f, 'utf-8').includes('—'));
   expect(comTravessao).toEqual([]);

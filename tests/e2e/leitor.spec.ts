@@ -35,6 +35,8 @@ test.describe('nada cortado e conteúdo completo', () => {
       expect(problemas, `elementos fora da página em ${secao.numero}`).toEqual([]);
 
       // 2. Com todos os gabaritos abertos: tudo à vista, e nada cortado também
+      // (de volta à seção: a última dupla dela pode já ser da seção seguinte)
+      await irParaSecao(page, secao.url);
       const abertos = await page.evaluate(() => {
         const d = [...document.querySelectorAll<HTMLDetailsElement>('[data-texto] details:not([open])')];
         d.forEach((x) => (x.open = true));
@@ -69,7 +71,8 @@ test.describe('barra inferior', () => {
     const largura = page.viewportSize()!.width;
     expect(status.x).toBeLessThan(largura / 3);
     expect(setas.x + setas.width).toBeGreaterThan(largura - largura / 6);
-    await expect(page.locator('[data-status-paginas]')).toHaveText(/^pág\. 1 de \d+$/);
+    // numeração contínua do livro inteiro: "pág. X de N" (N aparece quando o livro todo estiver contado)
+    await expect(page.locator('[data-status-paginas]')).toHaveText(/^pág\. \d+ de \d+$/, { timeout: 15_000 });
 
     // como um livro impresso: sem linha de progresso no alto; o número da página fica no alto, no canto de fora
     await expect(page.locator('.livro__progresso')).toBeHidden();
@@ -80,22 +83,29 @@ test.describe('barra inferior', () => {
 });
 
 test.describe('virar páginas', () => {
-  test('do fim de uma seção, a próxima seta leva à primeira página da seção seguinte, e voltar leva à última da anterior', async ({ page }, info) => {
+  test('do fim de uma seção, a próxima seta vira a folha para a seção seguinte (sem recarregar), e voltar leva à última da anterior', async ({ page }, info) => {
     test.skip(ehCelular(info.project.name), 'no celular a leitura é corrida (celular.spec.ts)');
     await semMovimento(page);
     await irParaSecao(page, SECAO_COMUM);
+    await page.evaluate(() => ((window as unknown as { semRecarregar: boolean }).semRecarregar = true));
+    const secao = await page.evaluate(() => location.pathname);
+    const ultima = await page.evaluate((e) => document.querySelectorAll(`.livro__paginas[data-entrada="${e}"] .pagina`).length - 1, secao);
     await page.keyboard.press('End');
-    const total = await page.locator('.pagina').count();
-    await expect(page.locator(`.pagina[data-pagina="${total}"]`)).toHaveAttribute('data-visivel', '');
-    await page.locator('[data-virar="proxima"]').click();
-    await page.waitForURL(/2-3-diferencas/);
-    await irParaSecao(page, page.url());
-    await expect(page.locator('.pagina[data-pagina="1"]')).toHaveAttribute('data-visivel', '');
-    await page.locator('[data-virar="anterior"]').click();
-    await page.waitForURL(/2-2-por-que/);
-    await expect(page.locator('[data-livro]')).toHaveAttribute('data-pronto', 'true');
-    const totalAnterior = await page.locator('.pagina').count();
-    await expect(page.locator(`.pagina[data-pagina="${totalAnterior}"]`)).toHaveAttribute('data-visivel', '');
+    await expect(page.locator(`.pagina[data-entrada="${secao}"][data-k="${ultima}"]`)).toHaveAttribute('data-visivel', '');
+    const viradaFim = Number(await page.locator('[data-livro]').getAttribute('data-virada'));
+    // avança até a seção seguinte aparecer (na mesma dupla ou na próxima)
+    for (let i = 0; i < 2 && !/2-3-diferencas/.test(page.url()); i++) await page.locator('[data-virar="proxima"]').click();
+    await expect(page).toHaveURL(/2-3-diferencas/);
+    const seguinte = await page.evaluate(() => location.pathname);
+    await expect(page.locator(`.pagina[data-entrada="${seguinte}"][data-k="0"]`)).toHaveAttribute('data-visivel', '');
+    for (let i = 0; i < 2 && !/2-2-por-que/.test(page.url()); i++) await page.locator('[data-virar="anterior"]').click();
+    await expect(page).toHaveURL(/2-2-por-que/);
+    // de volta à 2.2: a dupla da última página dela (ou, se essa dupla já mostra o começo
+    // da 2.3 e por isso é da 2.3, a dupla logo antes)
+    const viradaVolta = Number(await page.locator('[data-livro]').getAttribute('data-virada'));
+    expect(viradaVolta).toBeLessThanOrEqual(viradaFim);
+    expect(viradaVolta).toBeGreaterThanOrEqual(viradaFim - 1);
+    expect(await page.evaluate(() => (window as unknown as { semRecarregar?: boolean }).semRecarregar), 'a página não recarregou').toBe(true);
   });
 
   test('ao mudar o tamanho da janela, repagina e continua no mesmo trecho', async ({ page }, info) => {

@@ -20,3 +20,18 @@ Consult these guides before working on related tasks:
 - [Adding or managing content](https://docs.astro.build/en/guides/content-collections/)
 - [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
 - [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
+
+## Testes (regra fixa, vale em toda sessão)
+
+- Antes de qualquer commit, rodar `npm run build` e `npm test` completos (`npm test` roda os testes de unidade com Vitest e os de ponta a ponta com Playwright, em 1920 x 1080, 1366 x 768 e 390 x 844, temas claro e escuro).
+- Nunca fazer push com teste falhando. Se algo quebrou, corrigir antes.
+- Ao corrigir um bug, primeiro escrever um teste que reproduz o bug (e vê-lo falhar), depois corrigir.
+- Só atualizar as capturas de referência (`npm run test:visual:atualizar`, pasta `tests/e2e/__capturas__`) quando a mudança visual for intencional, e dizer quais telas mudaram.
+- Ao terminar, informar: quantos testes passaram e quais telas mudaram visualmente.
+
+Onde fica cada coisa:
+
+- `tests/unidade/`: caixa branca (Vitest). `*.node.test.ts` rodam no Node; os outros num Chromium de verdade (layout real para a paginação).
+- `tests/e2e/`: caixa preta (Playwright), o site como a pessoa usa. `livro-inteiro.spec.ts` percorre o manual inteiro página por página; `visual.spec.ts` compara as capturas de referência; `acessibilidade.spec.ts` roda o axe.
+- Relatório HTML do Playwright: `playwright-report/index.html`.
+- Chromium já instalado na máquina: `PW_CHROMIUM=/caminho/do/chrome npm test`.

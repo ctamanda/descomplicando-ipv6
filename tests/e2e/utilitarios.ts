@@ -88,19 +88,21 @@ export async function responderQuizInteiro(page: Page) {
   }
 }
 
-export type Verificacao = { problemas: string[]; texto: string; paginas: number[]; total: number };
+export type Verificacao = { problemas: string[]; texto: string; paginas: number[]; total: number; daEntrada: number[] };
 
 /**
  * Confere as páginas visíveis agora: cada página inteira dentro da área de
  * leitura, e cada elemento e cada linha de texto inteiros dentro da sua página.
- * Devolve também o texto visível do conteúdo da seção (.prosa--secao).
+ * Devolve também o texto visível do conteúdo da seção (.prosa--secao) das
+ * páginas da entrada `entrada` (caminho; padrão: a página aberta no endereço).
  */
-export function verificarViradaAtual(page: Page): Promise<Verificacao> {
-  return page.evaluate(() => {
+export function verificarViradaAtual(page: Page, entrada?: string): Promise<Verificacao> {
+  return page.evaluate((entradaPedida) => {
     const area = document.querySelector<HTMLElement>('[data-texto]')!;
     const ar = area.getBoundingClientRect();
     const problemas: string[] = [];
     const pedacos: string[] = [];
+    const entrada = entradaPedida ?? location.pathname;
     const visiveis = [...document.querySelectorAll<HTMLElement>('.pagina[data-visivel]')];
     const TOL = 1.5;
     const dentro = (r: DOMRect, c: DOMRect) =>
@@ -108,6 +110,7 @@ export function verificarViradaAtual(page: Page): Promise<Verificacao> {
     for (const p of visiveis) {
       const pr = p.getBoundingClientRect();
       if (!dentro(pr, ar)) problemas.push(`página ${p.dataset.pagina} fora da área visível`);
+      const daEntrada = p.dataset.entrada === entrada;
       // conteúdo de um contêiner com rolagem lateral (tabela larga) é conferido pelo contêiner
       const rolavel = (el: Element) => {
         for (let a = el.parentElement; a && a !== p; a = a.parentElement) {
@@ -139,6 +142,9 @@ export function verificarViradaAtual(page: Page): Promise<Verificacao> {
         if (!n.data.trim()) continue;
         const pai = n.parentElement!;
         if (pai.closest('.visualmente-oculto') || escondido(pai)) continue;
+        // números decorativos gigantes (abertura de parte): conferidos pela caixa do elemento,
+        // não pela altura da fonte (que reserva espaço vazio acima do algarismo)
+        const decorativo = !!pai.closest('[aria-hidden="true"]');
         const cs = getComputedStyle(pai);
         if (cs.visibility === 'hidden') continue;
         const faixa = document.createRange();
@@ -147,40 +153,46 @@ export function verificarViradaAtual(page: Page): Promise<Verificacao> {
         if (!rects.length) continue; // não renderizado (dentro de gabarito fechado)
         const caixaRolavel = rolavel(pai)?.getBoundingClientRect();
         for (const r of rects) {
-          if (!dentro(caixaRolavel ?? r, pr)) {
+          if (!decorativo && !dentro(caixaRolavel ?? r, pr)) {
             problemas.push(`pág. ${p.dataset.pagina}: linha "${n.data.trim().slice(0, 40)}" em ${Math.round(r.top - pr.top)}..${Math.round(r.bottom - pr.top)} de ${Math.round(pr.height)}`);
             break;
           }
         }
         // cabeçalho de tabela repetido na página seguinte não conta duas vezes
-        if (pai.closest('.prosa--secao') && !pai.closest('[data-repetido]')) pedacos.push(n.data);
+        if (daEntrada && pai.closest('.prosa--secao') && !pai.closest('[data-repetido]')) pedacos.push(n.data);
       }
     }
     return {
       problemas,
       texto: pedacos.join(' '),
       paginas: visiveis.map((p) => Number(p.dataset.pagina)),
-      total: document.querySelectorAll('.pagina').length,
+      total: Number(document.querySelector<HTMLElement>('[data-livro]')?.dataset.viradas ?? 0),
+      daEntrada: visiveis.filter((p) => p.dataset.entrada === entrada).map((p) => Number(p.dataset.k)),
     };
-  });
+  }, entrada);
 }
 
-/** Percorre todas as viradas da seção (pela régua do teclado: Home e seta direita). */
+/**
+ * Percorre todas as viradas de uma página do livro (a aberta agora): Home leva
+ * à primeira página dela, e a seta segue até a última (a dupla pode ter também
+ * o fim da anterior ou o começo da seguinte: o texto conta só as páginas dela).
+ */
 export async function percorrerViradas(page: Page, aCada: (v: Verificacao) => void) {
+  const entrada = await page.evaluate(() => location.pathname);
   await page.keyboard.press('Home');
+  await page.waitForFunction((e) => location.pathname === e && [...document.querySelectorAll<HTMLElement>('.pagina[data-visivel]')].some((p) => p.dataset.entrada === e && p.dataset.k === '0'), entrada, { timeout: 5_000 });
   const vistas = new Set<string>();
+  const total = await page.evaluate((e) => document.querySelectorAll(`.livro__paginas[data-entrada="${e}"] .pagina`).length, entrada);
   for (let i = 0; i < 200; i++) {
-    const v = await verificarViradaAtual(page);
-    const chave = v.paginas.join(',');
-    if (vistas.has(chave)) break;
+    const v = await verificarViradaAtual(page, entrada);
+    const chave = v.daEntrada.join(',');
+    if (!v.daEntrada.length || vistas.has(chave)) break;
     vistas.add(chave);
     aCada(v);
-    if (v.paginas.includes(v.total)) break;
+    if (v.daEntrada.includes(total - 1)) break;
+    const antes = await page.evaluate(() => document.querySelector<HTMLElement>('[data-livro]')!.dataset.virada);
     await page.evaluate(() => (document.querySelector('[data-virar="proxima"]') as HTMLButtonElement).click());
-    await page.waitForFunction((antes) => {
-      const atuais = [...document.querySelectorAll<HTMLElement>('.pagina[data-visivel]')].map((p) => p.dataset.pagina).join(',');
-      return atuais !== antes;
-    }, chave, { timeout: 5_000 });
+    await page.waitForFunction((a) => document.querySelector<HTMLElement>('[data-livro]')!.dataset.virada !== a, antes, { timeout: 5_000 });
   }
   return vistas.size;
 }
@@ -261,9 +273,16 @@ export function verificarTela(page: Page): Promise<Tela> {
         const textoProprio = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
         if (!midia && (cs.display.startsWith('inline') || !textoProprio)) continue;
         if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
-        const r = el.getBoundingClientRect();
+        let r = el.getBoundingClientRect();
+        // dentro de uma tabela larga com rolagem lateral, só conta a parte que aparece
+        const caixa = rolavel(el, raiz)?.getBoundingClientRect();
+        if (caixa) {
+          const esq = Math.max(r.left, caixa.left), dir = Math.min(r.right, caixa.right);
+          const topo = Math.max(r.top, caixa.top), base = Math.min(r.bottom, caixa.bottom);
+          if (dir - esq < 1 || base - topo < 1) continue;
+          r = new DOMRect(esq, topo, dir - esq, base - topo);
+        }
         if (r.width < 1 || r.height < 1) continue;
-        // a caixa de texto: só as linhas (o bloco pode ser mais largo que o texto)
         lista.push({ el, r });
       }
       return lista;

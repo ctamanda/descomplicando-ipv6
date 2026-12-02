@@ -1,10 +1,12 @@
-# Publica o site no GitHub Pages a cada push na branch main.
+# Publica o site no GitHub Pages a cada push na branch main, só se todos os
+# testes passarem (npm test). Se algum falhar, o site publicado não muda.
 # Uma vez só, no GitHub: Settings > Pages > Source: "GitHub Actions".
-name: Publicar no GitHub Pages
+name: Testar e publicar no GitHub Pages
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -14,12 +16,13 @@ permissions:
 
 # Uma publicação por vez; a mais nova substitui a que estiver na fila
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  testes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -30,15 +33,34 @@ jobs:
 
       - run: npm ci
 
+      # O mesmo Chromium em que as capturas de referência foram feitas
+      # (Playwright 1.63, Chromium 1243), para a comparação visual ser justa
+      - name: Instalar o Chromium dos testes
+        run: |
+          npx -y playwright-core@1.63.0 install --with-deps chromium
+          echo "PW_CHROMIUM=$(ls -d ~/.cache/ms-playwright/chromium-1243)/chrome-linux64/chrome" >> "$GITHUB_ENV"
+
       # BASE_PATH e SITE_URL já têm os valores do GitHub Pages em astro.config.mjs
       - run: npm run build
 
+      - run: npm test
+
+      - name: Guardar o relatório do Playwright
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-playwright
+          path: playwright-report/
+          retention-days: 30
+
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
         with:
           path: dist
 
   deploy:
-    needs: build
+    needs: testes
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -10,7 +10,10 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "test:e2e": "playwright test"
+    "test": "npm run test:unidade && npm run test:e2e",
+    "test:unidade": "vitest run",
+    "test:e2e": "playwright test",
+    "test:visual:atualizar": "playwright test visual --update-snapshots"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.1",
@@ -31,6 +34,9 @@
   },
   "description": "Descomplicando o IPv6: um guia interativo de redes, em forma de livro",
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@vitest/browser-playwright": "^5.1.2",
+    "vitest": "^5.1.2"
   }
 }

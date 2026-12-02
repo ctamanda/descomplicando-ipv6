@@ -22,26 +22,31 @@ test('as definições do glossário aparecem em texto normal, sem sublinhado pon
   // clicar numa definição não abre balão
   await page.goto('glossario/#anycast');
   await esperarLivro(page);
-  await page.locator('.pagina[data-visivel] .verbete dd').first().click();
+  // no livro, a página visível; no celular (leitura corrida), o próprio texto
+  await page.locator('.pagina[data-visivel] .verbete dd, [data-corrido] .verbete dd').first().click();
   await expect(page.locator('[data-balao-glossario]')).toHaveCount(0);
 });
 
 test('o link do termo leva ao verbete certo do glossário', async ({ page }) => {
   await semMovimento(page);
   await irParaSecao(page, SECAO_COMUM);
-  const termo = page.locator('.pagina[data-visivel] .termo-glossario').first();
+  const termo = page.locator('.pagina[data-visivel] .termo-glossario, [data-corrido] .termo-glossario').first();
   await expect(termo).not.toHaveAttribute('title', /.*/);
   const href = (await termo.getAttribute('data-glossario-href'))!;
   await termo.click();
   const balao = page.locator('[data-balao-glossario]');
   await expect(balao).toBeVisible();
   await balao.getByRole('link', { name: 'Ver no glossário' }).click();
-  await page.waitForURL(/glossario\/#/);
+  await expect(page).toHaveURL(/glossario\/#/);
   await esperarLivro(page);
   const ancora = decodeURIComponent(href.split('#')[1]);
   const verbete = page.locator(`[id="${ancora}"]`);
   await expect(verbete).toBeVisible();
-  await expect(verbete.locator('xpath=ancestor::*[contains(@class,"pagina")]')).toHaveAttribute('data-visivel', '');
+  if (!(await page.locator('[data-livro][data-corrido]').count())) {
+    await expect(verbete.locator('xpath=ancestor::*[contains(concat(" ",@class," ")," pagina ")]')).toHaveAttribute('data-visivel', '');
+  } else {
+    await expect(verbete).toBeInViewport();
+  }
 });
 
 async function conferirBalao(page: Page) {
