@@ -29,17 +29,21 @@ const INTEIROS =
   'figure, .figura, .bloco, .tabela, table, pre, .exercicio, .res__errada, .fim-secao, .vizinhos, .abertura, .glossario__ferramentas, dl > div, .formato, .download, .toc__progresso';
 /** Nunca ficam sozinhos no fim de uma página: vão junto com o que vem depois. */
 const PRESOS_AO_SEGUINTE =
-  'h1, h2, h3, h4, h5, h6, .chapeu, .bloco__rotulo, .exercicios__cabeca, .glossario__letra, .abertura__subtitulo, summary, thead, .toc__parte-titulo, .barra--mini';
+  'dt, h1, h2, h3, h4, h5, h6, .chapeu, .bloco__rotulo, .exercicios__cabeca, .glossario__letra, .abertura__subtitulo, summary, thead, .toc__parte-titulo, .barra--mini';
 /** Não se dividem de jeito nenhum. */
 const ATOMOS =
   'img, svg, picture, video, iframe, h1, h2, h3, h4, h5, h6, summary, button, input, textarea, select, hr, tr, thead, figcaption, .figura__link, .chapeu, .bloco__rotulo, .barra';
 
 /** Inteiros que podem ser divididos quando sobra muito espaço na página. */
-const DIVISIVEIS = '.bloco, .tabela, table, pre, .exercicio';
+const DIVISIVEIS = '.bloco, .tabela, table, pre, .exercicio, dl > div';
 /** Fração da página livre a partir da qual um bloco divisível é dividido. */
-const DIVIDIR_SE_SOBRAR = 0.3;
+const DIVIDIR_SE_SOBRAR = 0.12;
 /** Quanto uma figura pode encolher para caber no resto da página. */
-const ENCOLHER_FIGURA = 0.15;
+const ENCOLHER_FIGURA = 0.22;
+/** Espaço que sobra no fim da página: repartido entre os blocos, até este tanto por intervalo (px). */
+const FOLGA_MAXIMA = 44;
+/** Blocos entre os quais a sobra é repartida (sempre antes deles, nunca no alto da página). */
+const RECEBEM_FOLGA = 'p, h2, h3, h4, ul, ol, .bloco, .figura, figure, .tabela, pre, dl > div, .exercicio, .fim-secao, .glossario__grupo, .abertura__secoes';
 
 const TOLERANCIA = 0.5;
 const MIN_LINHAS = 2;
@@ -190,7 +194,7 @@ function ultimoElemento(el: Element): Element | null {
 
 /** Desfaz a paginação: o conteúdo volta, na ordem, para `fonte`. */
 export function juntar(fonte: HTMLElement, faixa: HTMLElement) {
-  faixa.querySelectorAll('[data-repetido]').forEach((el) => el.remove());
+  faixa.querySelectorAll('[data-repetido], [data-folga]').forEach((el) => el.remove());
   for (const pagina of [...faixa.querySelectorAll<HTMLElement>(':scope > .pagina')]) {
     for (const filho of [...pagina.childNodes]) {
       if (ehElemento(filho) && filho.hasAttribute('data-cont')) {
@@ -568,6 +572,10 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
       if (primeiro?.dataset.num) ol.start = Number(primeiro.dataset.num);
     });
   }
+  // Página cheia, como num livro impresso: o que sobra no fim de cada página (menos
+  // a última) é repartido entre os blocos dela, e o texto chega até o pé da página
+  for (const p of paginas.slice(0, -1)) preencher(p, altura);
+
   // Página final vazia (sobrou só espaço em branco)
   const ultima = paginas[paginas.length - 1];
   if (paginas.length > 1 && !ultimoComConteudo(ultima)) {
@@ -586,4 +594,44 @@ export function numerarListas(fonte: HTMLElement) {
       li.dataset.num = String(n++);
     });
   });
+}
+
+/** Reparte a sobra do fim da página em espaçadores (data-folga) antes dos blocos. */
+function preencher(pagina: HTMLElement, altura: number) {
+  const topo = pagina.getBoundingClientRect().top;
+  const fundo = () => {
+    let max = 0;
+    for (const el of pagina.querySelectorAll<HTMLElement>('*')) {
+      const r = el.getBoundingClientRect();
+      if (r.height) max = Math.max(max, r.bottom - topo);
+    }
+    return max;
+  };
+  const sobra = Math.floor(altura - fundo() - 2);
+  if (sobra < 8) return;
+  // só blocos "de primeiro nível" do texto (não os de dentro de uma caixa ou item)
+  const alvos = [...pagina.querySelectorAll<HTMLElement>(RECEBEM_FOLGA)].filter((el) => {
+    if (!el.previousElementSibling || el.matches('[data-cont]')) return false;
+    if (el.parentElement?.closest('.bloco, li, .figura, figure, .tabela, dl > div, .exercicio, details, .fim-secao')) return false;
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.top - topo > 4;
+  });
+  if (!alvos.length) return;
+  let cada = Math.min(FOLGA_MAXIMA, Math.floor(sobra / alvos.length));
+  if (cada < 1) return;
+  const espacos = alvos.map((el) => {
+    const espaco = document.createElement('div');
+    espaco.setAttribute('data-folga', '');
+    espaco.setAttribute('aria-hidden', 'true');
+    el.before(espaco);
+    return espaco;
+  });
+  // um espaçador separa margens que antes se sobrepunham: mede e ajusta até caber
+  for (let tentativa = 0; tentativa < 4 && cada >= 1; tentativa++) {
+    espacos.forEach((e) => (e.style.height = `${cada}px`));
+    const passou = fundo() - altura;
+    if (passou <= 0.5) return;
+    cada -= Math.ceil(passou / espacos.length) + 1;
+  }
+  espacos.forEach((e) => e.remove()); // não coube de jeito nenhum: a página fica como estava
 }
