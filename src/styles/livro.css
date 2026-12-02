@@ -1067,25 +1067,20 @@
   }
 }
 
-/* ---------- Livro aberto (computador): folhas dos dois lados e sombra na lombada ---------- */
+/* ---------- Livro aberto (computador): só o vinco no meio e as folhas dos dois lados ----------
+   Sem sombra borrada na lombada: o meio é a linha fina do vinco (::after). Nas bordas de fora,
+   as folhas empilhadas, nítidas, com as pontas arredondadas como num livro aberto de verdade. */
 @media screen and (min-width: 64rem) {
-  .js .livro[data-colunas='2'] {
-    background:
-      linear-gradient(
-        to right,
-        transparent 0 calc(50% - 3.5rem),
-        rgb(18 60 107 / 0.045) calc(50% - 1.2rem),
-        rgb(18 60 107 / 0.11) 50%,
-        rgb(18 60 107 / 0.045) calc(50% + 1.2rem),
-        transparent calc(50% + 3.5rem)
-      ),
-      var(--pagina);
-  }
   .js .livro__pilha--esq,
   .js .livro__pilha--dir {
-    top: 4px;
-    bottom: 4px;
-    box-shadow: 0 6px 14px -8px rgb(18 60 107 / 0.35);
+    top: 2px;
+    bottom: 2px;
+  }
+  .js .livro__pilha--esq {
+    border-radius: 10px 0 0 10px / 18px 0 0 18px;
+  }
+  .js .livro__pilha--dir {
+    border-radius: 0 10px 10px 0 / 0 18px 18px 0;
   }
 }
 

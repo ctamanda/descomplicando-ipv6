@@ -5,9 +5,7 @@
  *  2. Abrir: o livro vai para o centro da tela enquanto a capa gira na lombada
  *     (3D) e revela a folha de rosto; o verso da capa pousa à esquerda.
  *  3. Folhear: algumas folhas passam da direita para a esquerda.
- *  4. O momento mágico: uma luz dourada sobe do meio do livro, com brilhos nas
- *     cores da logo.
- *  5. Mergulhar: a cena se aproxima do livro aberto, o papel toma a tela e o
+ *  4. Mergulhar: a cena se aproxima do livro aberto, o papel toma a tela e o
  *     manual aparece.
  *
  * Só transform e opacity são animados (fluido no iPhone). Um toque, clique ou
@@ -113,21 +111,7 @@ export function abrirLivro(capa: HTMLElement, aoFim: () => void): boolean {
   versoCapa.className = 'abertura__guarda';
   const capaVoando = folha('abertura__capa', frenteCapa, versoCapa);
 
-  const luz = document.createElement('div');
-  luz.className = 'abertura__luz';
-  const brilhos = document.createElement('div');
-  brilhos.className = 'abertura__brilhos';
-  const cores = ['#f2b705', '#2fb36a', '#8fb4dd', '#ffffff', '#f5cd52'];
-  for (let i = 0; i < 18; i++) {
-    const b = document.createElement('i');
-    b.style.background = cores[i % cores.length];
-    b.style.setProperty('--x', `${(Math.random() - 0.5) * 2 * r.width * 0.9}px`);
-    b.style.setProperty('--y', `${-(0.25 + Math.random() * 0.6) * r.height}px`);
-    b.style.setProperty('--s', `${0.6 + Math.random() * 0.9}`);
-    brilhos.append(b);
-  }
-
-  livro.append(miolo, ...folhas, capaVoando, luz, brilhos);
+  livro.append(miolo, ...folhas, capaVoando);
   cena.append(fundo, livro);
   document.body.append(cena);
   // o livro de verdade some (capa e folha de rosto): quem anda agora é o da cena
@@ -135,7 +119,7 @@ export function abrirLivro(capa: HTMLElement, aoFim: () => void): boolean {
   livroDaPagina.style.visibility = 'hidden';
 
   // ---------- A animação ----------
-  const T = { erguer: 260, abrir: 1000, folhas: 1250, luz: 1700, mergulho: 2150, fim: 2650 };
+  const T = { erguer: 260, abrir: 1000, folhas: 1250, mergulho: 1950, fim: 2450 };
   const anims: Animation[] = [];
   const ani = (el: Element, quadros: Keyframe[], opcoes: KeyframeAnimationOptions) => {
     const a = el.animate(quadros, { fill: 'both', ...opcoes });
@@ -158,24 +142,7 @@ export function abrirLivro(capa: HTMLElement, aoFim: () => void): boolean {
   anims.push(...girar(capaVoando, T.erguer, T.abrir - T.erguer + 200, CURVA));
   // 3. folhear: a folha de rosto e mais duas passam para a esquerda
   [...folhas].reverse().forEach((f, i) => anims.push(...girar(f, T.folhas + i * 150, 620, CURVA_FOLHA)));
-  // 4. a luz dourada e os brilhos
-  ani(luz, [{ opacity: 0, transform: 'translateX(-50%) scale(0.6)' }, { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: 0.6 }, { opacity: 0.85, transform: 'translateX(-50%) scale(1.15)' }], {
-    duration: 900,
-    delay: T.luz,
-    easing: 'ease-out',
-  });
-  brilhos.querySelectorAll('i').forEach((b, i) =>
-    ani(
-      b,
-      [
-        { opacity: 0, transform: 'translate(0, 0) scale(0.2)' },
-        { opacity: 1, offset: 0.3 },
-        { opacity: 0, transform: 'translate(var(--x), var(--y)) scale(var(--s))' },
-      ],
-      { duration: 1100, delay: T.luz + i * 35, easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)' },
-    ),
-  );
-  // 5. mergulhar no livro: a cena se aproxima e o papel toma a tela
+  // 4. mergulhar no livro: a cena se aproxima e o papel toma a tela
   ani(cena, [{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }], {
     duration: T.fim - T.mergulho,
     delay: T.mergulho,
