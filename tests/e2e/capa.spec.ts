@@ -52,17 +52,26 @@ async function amostrar(page: Page) {
         opCena: cena ? Number(getComputedStyle(cena).opacity) : 0,
         leitor: leitor ? caixa(leitor) : null,
         opLeitor: leitor ? Number(getComputedStyle(leitor).opacity) : 0,
-        // tinta visível: texto da folha de rosto (cena) e texto do leitor, já com a opacidade de quem está por fora
-        tintaRosto: (() => {
-          const r = document.querySelector('.abrindo__rosto > *');
-          if (!cena || !r) return 0;
-          let op = 1;
-          for (let el: Element | null = r; el && el !== document.documentElement; el = el.parentElement) op *= Number(getComputedStyle(el).opacity);
-          return op;
+        // texto na tela: o da cena (cópia do leitor) e o do leitor de verdade, já com a opacidade de quem está por fora
+        tintaCena: cena && cena.querySelector('.abrindo__copia') ? 1 : 0,
+        // tipografia da cópia na cena e do leitor de verdade (devem ser iguais: sem salto no fim)
+        fonteCena: (() => {
+          const p = cena?.querySelector('.abrindo__copia .pagina p');
+          if (!p) return '';
+          const cs = getComputedStyle(p);
+          return `${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}|${cs.color}`;
         })(),
+        fonteLeitor: (() => {
+          const p = document.querySelector('[data-livro] [data-texto] .pagina[data-visivel] p');
+          if (!p) return '';
+          const cs = getComputedStyle(p);
+          return `${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}|${cs.color}`;
+        })(),
+        folhas: cena ? cena.querySelectorAll('.abrindo__folha:not(.abrindo__folha--capa)').length : 0,
+        espessura: cena ? cena.querySelectorAll('.abrindo__borda').length : 0,
         tintaLeitor: (() => {
           const t = document.querySelector('[data-livro] [data-texto]');
-          if (!t) return 0;
+          if (!t || getComputedStyle(t).visibility === 'hidden') return 0;
           let op = 1;
           for (let el: Element | null = t; el && el !== document.documentElement; el = el.parentElement) op *= Number(getComputedStyle(el).opacity);
           return op;
@@ -73,9 +82,9 @@ async function amostrar(page: Page) {
     requestAnimationFrame(passo);
   });
 }
-type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number; tintaRosto: number; tintaLeitor: number };
+type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number; tintaCena: number; tintaLeitor: number; fonteCena: string; fonteLeitor: string; folhas: number; espessura: number };
 
-test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobre a dupla do leitor', async ({ page }, info) => {
+test('ao clicar, a capa vai até a página da direita, abre com as folhas em leque e termina exatamente sobre a dupla do leitor', async ({ page }, info) => {
   test.skip(info.project.name.startsWith('iphone'), 'no celular: celular.spec.ts (capa no celular)');
   const erros = coletarErros(page);
   await page.goto('./');
@@ -84,27 +93,32 @@ test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobr
   await page.locator('.capa__frente').click();
   await expect(page.locator('.abrindo')).toHaveCount(1, { timeout: 3_000 });
   await expect(page).toHaveURL(/\/manual\/$/);
-  await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 4_000 });
+  await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 5_000 });
   await page.waitForTimeout(3_100);
   const amostras: Amostra[] = await page.evaluate(() => (window as unknown as { __amostras: Amostra[] }).__amostras);
   const com = amostras.filter((a) => a.cena);
-  // cerca de 1,3 s, do clique ao leitor
-  expect(com.at(-1)!.t - com[0].t).toBeLessThan(1700);
-  // nunca dois textos sobrepostos: a folha de rosto some antes de o texto do leitor aparecer
-  for (const a of amostras) expect(Math.min(a.tintaRosto, a.tintaLeitor), `textos sobrepostos em ${Math.round(a.t)} ms`).toBeLessThan(0.05);
-  // nenhum quadro sem nada: ou a cena, ou o leitor, sempre visíveis
-  for (const a of amostras.filter((x) => x.t > com[0].t)) expect(a.opCena + a.opLeitor, `quadro em ${Math.round(a.t)} ms`).toBeGreaterThan(0.9);
-  // depois de abrir (animações terminadas), o livro da cena não muda mais de posição
-  const parados = com.filter((a) => a.parado);
-  expect(parados.length, 'o livro aberto fica parado antes do fade').toBeGreaterThan(0);
-  const depois = new Set(parados.map((a) => a.cena!.join(',')));
-  expect(depois.size).toBeLessThanOrEqual(1);
-  // o último quadro da cena coincide com a página do leitor (no computador, a página da direita)
+  // cerca de 1,4 s: 300 ms até a página da direita (mais a espera, se o leitor ainda não estiver
+  // pronto) e cerca de 1,1 s para abrir e assentar, num movimento só
+  const marcas = await page.evaluate(() => Object.fromEntries(['capa:clique', 'capa:abre', 'capa:fim'].map((n) => [n, performance.getEntriesByName(n)[0]?.startTime ?? NaN])));
+  expect(marcas['capa:abre'] - marcas['capa:clique']).toBeGreaterThanOrEqual(295);
+  expect(marcas['capa:fim'] - marcas['capa:abre']).toBeGreaterThanOrEqual(1080);
+  expect(marcas['capa:fim'] - marcas['capa:abre']).toBeLessThan(1600); // folga para máquina carregada
+  // livro com espessura (borda das folhas à direita e embaixo) e 3 ou 4 folhas em leque
+  expect(Math.max(...com.map((a) => a.espessura))).toBe(2);
+  expect(Math.max(...com.map((a) => a.folhas))).toBeGreaterThanOrEqual(3);
+  expect(Math.max(...com.map((a) => a.folhas))).toBeLessThanOrEqual(4);
+  // nunca dois textos ao mesmo tempo: o leitor de verdade só aparece quando a cena sai
+  for (const a of amostras) expect(Math.min(a.tintaCena, a.tintaLeitor), `textos sobrepostos em ${Math.round(a.t)} ms`).toBe(0);
+  // a cópia do leitor na cena tem a mesma fonte, tamanho, entrelinha e cor do leitor
+  const comFonte = amostras.filter((a) => a.fonteCena && a.fonteLeitor);
+  expect(comFonte.length).toBeGreaterThan(0);
+  for (const a of comFonte) expect(a.fonteCena).toBe(a.fonteLeitor);
+  // sem tela vazia: depois do clique, sempre a cena ou o leitor
+  for (const a of amostras.filter((x) => x.t > com[0].t)) expect(a.opCena > 0.9 || a.tintaLeitor > 0.9, `quadro vazio em ${Math.round(a.t)} ms`).toBe(true);
+  // sem zoom e sem pulo no fim: o último quadro da cena coincide com a dupla do leitor
   const fim = com.at(-1)!;
   const leitor = fim.leitor!;
-  const duas = page.viewportSize()!.width >= 1024;
-  const pagina = duas ? [leitor[0] + leitor[2] / 2, leitor[1], leitor[2] / 2, leitor[3]] : leitor;
-  for (let i = 0; i < 4; i++) expect(Math.abs(fim.cena![i] - pagina[i]), `coordenada ${i}`).toBeLessThanOrEqual(1);
+  for (let i = 0; i < 4; i++) expect(Math.abs(fim.cena![i] - leitor[i]), `coordenada ${i}`).toBeLessThanOrEqual(1);
   await esperarLivro(page);
   await expect(page.locator('html')).not.toHaveAttribute('data-abrindo-capa', '');
   await expect(page.locator('[data-livro]')).toBeVisible();

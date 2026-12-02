@@ -208,8 +208,21 @@
   left: 0;
   right: 0;
   height: calc(100lvh + 120px);
-  z-index: 60;
+  /* abaixo do cabeçalho e da barra inferior (z-index 20): eles ficam parados por cima */
+  z-index: 19;
   pointer-events: none;
+  /* a cena fica fora do <body>: herda daqui o mesmo texto do site (base.css, body),
+     para a cópia do leitor quebrar as linhas igual ao leitor de verdade */
+  color: var(--texto);
+  font-family: var(--fonte-texto);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+@media (min-width: 48rem) {
+  .abrindo {
+    font-size: 1.125rem;
+  }
 }
 /* Cobre a página inicial abaixo do cabeçalho, na cor do fundo do leitor */
 .abrindo__fundo {
@@ -221,44 +234,74 @@
   opacity: 0;
   will-change: opacity;
 }
+/* O livro 3D (do tamanho da dupla do leitor); a origem do giro fica na lombada */
 .abrindo__livro {
   position: absolute;
-  transform-origin: 0 0;
-  perspective: 2600px;
+  transform-style: preserve-3d;
   will-change: transform;
-  /* as medidas internas da folha de rosto (cqw) seguem a largura da página */
-  container-type: inline-size;
 }
-.abrindo__rosto {
-  border-radius: 0 6px 6px 0 !important;
-}
-.abrindo__capa {
+.abrindo__livro > * {
   position: absolute;
-  inset: 0;
+  top: 0;
+}
+/* A página da direita do leitor (copiada), embaixo da capa e das folhas */
+.abrindo__base--direita {
+  clip-path: inset(-120px -120px -120px 0);
+}
+.abrindo__base--esquerda {
+  clip-path: inset(-120px 50% -120px -120px);
+  opacity: 0;
+}
+/* Espessura: a borda das folhas, à direita (face 3D) e embaixo */
+.abrindo__borda {
+  background: repeating-linear-gradient(90deg, #ffffff 0 1px, #e6eaf0 1px 2px);
+}
+.abrindo__borda--lado {
+  transform-origin: left center;
+  transform: rotateY(90deg);
+  background: repeating-linear-gradient(90deg, #ffffff 0 1px, #dde3ea 1px 2px);
+}
+.abrindo__borda--pe {
+  background: repeating-linear-gradient(180deg, #ffffff 0 1px, #dde3ea 1px 2px);
+  border-radius: 0 0 4px 0;
+}
+/* Capa e folhas: giram na lombada (borda esquerda), frente e verso */
+.abrindo__folha {
   transform-origin: left center;
   transform-style: preserve-3d;
   will-change: transform;
 }
-.abrindo__frente,
-.abrindo__verso {
+.abrindo__face {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+  background: var(--pagina);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  border-radius: 0 6px 6px 0;
 }
-.abrindo__frente {
+.abrindo__face--verso {
+  transform: rotateY(180deg);
+  border-radius: 6px 0 0 6px;
+}
+/* a última folha pousa já mostrando a página esquerda do leitor (sem cantos próprios) */
+.abrindo__face--pagina {
+  border-radius: 0;
+  background: transparent;
+}
+.abrindo__imagem {
   display: block;
   /* "fill": no primeiro quadro, a imagem fica idêntica à capa da página inicial */
   object-fit: fill;
   border-radius: 3px 8px 8px 3px;
   box-shadow: var(--sombra-livro);
 }
-/* O verso da capa é papel: pousa à esquerda como a página esquerda do leitor */
-.abrindo__verso {
-  border-radius: 6px 0 0 6px;
-  background: var(--pagina);
-  box-shadow: var(--sombra-livro);
-  transform: rotateY(180deg);
+/* Curvatura da folha enquanto gira: sombra suave saindo da lombada */
+.abrindo__curva {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(11 26 44 / 0.12), rgb(11 26 44 / 0) 35%, rgb(11 26 44 / 0) 80%, rgb(11 26 44 / 0.05));
+  opacity: 0;
 }

@@ -145,9 +145,20 @@
       0 26px 50px -18px rgb(18 60 107 / 0.35),
       0 50px 90px -40px rgb(18 60 107 / 0.3);
   }
-  /* Enquanto a capa abre (abertura.ts), o livro espera por baixo dela, já montado */
-  html[data-abrindo-capa] .livro {
+  /* Enquanto a capa abre (abertura.ts), o livro espera por baixo dela, já montado
+     e escondido; as abas ficam à vista, paradas (a cena tem uma cópia do livro) */
+  html[data-abrindo-capa] body .livro {
+    background: transparent;
+    box-shadow: none;
+  }
+  html[data-abrindo-capa] body .livro > :not(.abas) {
     opacity: 0;
+  }
+  /* celular: a barra fica à vista durante a abertura; o número de páginas é só do livro paginado */
+  @media (max-width: 47.99rem) {
+    .js .controles [data-so-paginado] {
+      display: none;
+    }
   }
 
   .js .livro__texto {
