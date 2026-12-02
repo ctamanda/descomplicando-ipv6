@@ -17,30 +17,9 @@ const secoes = headings.filter((h) => h.depth === 2);
           {secoes.map((h) => <a href={`#${h.slug}`}>{h.text}</a>)}
         </nav>
       )}
-      <div class="prosa">
+      <div class="prosa prosa--sobre">
         <Content />
       </div>
   </Livro>
 </Base>
 
-<style>
-  .indice {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1.25rem;
-    margin: -0.5rem 0 1.5rem;
-    padding-bottom: 1.25rem;
-    border-bottom: 1px solid var(--linha);
-    font-size: 0.92rem;
-    font-weight: 600;
-  }
-  .indice a {
-    text-decoration: none;
-  }
-  .indice a:hover {
-    text-decoration: underline;
-  }
-  .prosa :global(h2:first-child) {
-    margin-top: 0.5em;
-  }
-</style>

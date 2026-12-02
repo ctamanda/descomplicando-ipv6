@@ -1,21 +1,39 @@
 /**
- * O leitor do manual.
+ * O leitor do manual: o livro inteiro, do Sumário às Referências, como um
+ * livro só.
  *
- * Modo "paginado" (seções, sumário, glossário...):
+ * Modo "paginado" (computador e tablet):
  *  - computador (1024 px ou mais): duas páginas lado a lado, como um livro aberto;
- *  - tablet (768 a 1023 px): uma página por vez;
- *  - celular (menos de 768 px): leitura corrida, com rolagem vertical, uma seção
- *    por vez (modo "corrido"), com cabeçalho e barra inferior sempre à vista.
- *  As páginas são calculadas por paginador.ts com a altura medida da área de leitura.
+ *  - tablet (768 a 1023 px): uma página por vez.
+ *  Cada página do livro (sumário, aberturas, seções, glossário...) é paginada
+ *  por paginador.ts e todas formam uma sequência contínua (sequencia.ts):
+ *  numeração do início ao fim, cada parte começando numa página da direita.
+ *  Passar de uma seção para outra é a mesma virada de folha de dentro da seção:
+ *  sem recarregar, sem fade; cabeçalho, abas e barra inferior ficam parados e
+ *  só a folha vira. As páginas vizinhas já ficam baixadas e paginadas, e o
+ *  endereço muda com pushState. Sumário, abas e links para longe: um folhear
+ *  rápido até a página certa.
+ *  As contagens de páginas ficam guardadas no navegador (por build e tamanho
+ *  da tela): da segunda vez, o livro abre sem baixar o resto.
  *
- * Modo "rolagem" (Quiz e Exercícios): a mesma moldura, mas a área de conteúdo
- * rola na vertical; as setas levam à página anterior e à seguinte do livro.
+ * Modo "corrido" (celular, menos de 768 px): leitura corrida com rolagem
+ * vertical, uma página do livro por vez; a seguinte entra no lugar, sem
+ * recarregar, com o cabeçalho e a barra parados.
+ *
+ * Modo "rolagem" (Quiz e Exercícios): páginas à parte, a mesma moldura, a área
+ * de conteúdo rola na vertical; as setas levam à página anterior e à seguinte.
  */
 import { prefetch } from 'astro:prefetch';
 import { navigate } from 'astro:transitions/client';
-import { criarFolheador } from './folhear';
+import { criarFolheador, type Dupla } from './folhear';
 import { juntar, numerarListas, paginar } from './paginador';
 import { abrirCapaSePedido } from './capa';
+import { aplicarMoldura, baixar, caminho, criarConteudo, extrair, guardarAtual, type DadosEntrada, type Indice } from './entradas';
+import { casasDaVirada, donoDaVirada, montarSequencia, numeroDaCasa, primeiraVirada, primeiroNumero, ultimaVirada, viradaDaPagina, type Sequencia } from './sequencia';
+import { CHAVES, gravarJson, gravarPosicao, gravarUltimaSecao, lerJson, lerPosicao } from './memoria';
+import { iniciarLidas } from './lidas';
+import { atualizarSumario, mostrarAtualNaLateral } from './sumario';
+import { destacarVerbete, ligarGlossario } from './glossario';
 
 const COMPUTADOR = window.matchMedia('(min-width: 64rem)');
 /** Celular: leitura corrida (mesmo critério de livro.css). */
@@ -23,28 +41,14 @@ const CELULAR = window.matchMedia('(max-width: 47.99rem)');
 const SEM_ANIMACAO = window.matchMedia('(prefers-reduced-motion: reduce)');
 export const ULTIMA_PAGINA = '#ultima-pagina';
 export const CONTINUAR = '#continuar';
-const CHAVE_POSICAO = 'ipv6:posicao';
-const CHAVE_ROLAGEM = 'ipv6:rolagem';
+const CHAVE_CONTAGENS = 'ipv6:contagens';
 const LIMIAR_DESLIZE = 50; // px na horizontal para virar a página com o dedo (tablet)
 const DESLIZE_MS = 250;
+const CURVA_DESLIZE = 'cubic-bezier(0.3, 0.1, 0.3, 1)';
 /** Blocos que surgem com um fade ao entrar na tela, na leitura corrida. */
 const SURGEM = '.bloco, .figura, figure, .tabela, pre';
 
-type Salvo<T> = { caminho: string } & T;
-function ler<T>(chave: string): Salvo<T> | null {
-  try {
-    return JSON.parse(localStorage.getItem(chave) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-function gravar(chave: string, valor: object) {
-  try {
-    localStorage.setItem(chave, JSON.stringify(valor));
-  } catch {
-    /* sem armazenamento: a posição vale só nesta visita */
-  }
-}
+type Contagens = { versao: string; medida: string; n: Record<string, number> };
 
 /**
  * Altura real disponível para a leitura: a altura visível da janela
@@ -66,10 +70,13 @@ export function ajustarAltura() {
 let fontes: Promise<unknown> | null = null;
 function carregarFontes() {
   if (!document.fonts) return Promise.resolve();
+  // Todas as variantes declaradas (pesos e itálicos): uma que só carregasse ao
+  // aparecer pela primeira vez mudaria a medida das linhas e a numeração do livro
   fontes ??= Promise.race([
-    Promise.all(
-      ['400 1em Manrope', '600 1em Manrope', '700 1em Manrope', '600 1em Fraunces'].map((f) => document.fonts.load(f)),
-    ).then(() => document.fonts.ready),
+    Promise.all([
+      ...['400 1em Manrope', '600 1em Manrope', '700 1em Manrope', '600 1em Fraunces'].map((f) => document.fonts.load(f)),
+      ...[...document.fonts].map((f) => f.load().catch(() => {})),
+    ]).then(() => document.fonts.ready),
     new Promise((r) => setTimeout(r, 3000)), // sem rede para as fontes: segue com as do sistema
   ]);
   return fontes;
@@ -94,240 +101,96 @@ function ligarAltura() {
   window.visualViewport?.addEventListener('resize', atualizar, { passive: true });
 }
 
+/** Uma página do livro no leitor. */
+type Entrada = Indice & {
+  i: number;
+  dados: DadosEntrada | null;
+  /** o conteúdo, fora das páginas (fluxo normal) */
+  fonte: HTMLElement | null;
+  /** as páginas desta entrada */
+  faixa: HTMLElement | null;
+  paginas: HTMLElement[];
+  /** medida (colunas, largura, altura) com que foi paginada */
+  medida: string;
+  /** conteúdo ainda como veio do site (sem busca, gabaritos fechados): a contagem vale para guardar */
+  original: boolean;
+  carga: Promise<void> | null;
+};
+
+/** Para onde ir: uma virada da sequência ou uma página de uma entrada. */
+type Alvo =
+  | { virada: number }
+  | { entrada: number; pagina?: number | 'fim'; elemento?: string; caractere?: number };
+
+type Historia = 'push' | 'replace' | 'nenhuma';
+
+/**
+ * Trabalho de fundo (contar páginas, preparar as vizinhas): espera a abertura
+ * da capa terminar e um momento livre, para não engasgar nenhuma animação.
+ */
+function quandoLivre(fn: () => void) {
+  const raiz = document.documentElement;
+  const ocioso = () => {
+    const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(fn, { timeout: 1200 });
+    else window.setTimeout(fn, 60);
+  };
+  if (!raiz.hasAttribute('data-abrindo-capa')) return ocioso();
+  const obs = new MutationObserver(() => {
+    if (raiz.hasAttribute('data-abrindo-capa')) return;
+    obs.disconnect();
+    window.setTimeout(ocioso, 250); // depois do fade cruzado
+  });
+  obs.observe(raiz, { attributes: true, attributeFilter: ['data-abrindo-capa'] });
+}
+
 export function iniciarLivro() {
   ligarAltura();
   ajustarAltura();
+  ligarGlossario();
   const livro = document.querySelector<HTMLElement>('[data-livro]');
   const texto = livro?.querySelector<HTMLElement>('[data-texto]');
   const controles = document.querySelector<HTMLElement>('[data-controles]');
   if (!livro || !texto || !controles || livro.dataset.iniciado) return;
   livro.dataset.iniciado = 'true';
 
-  const statusParte = controles.querySelector<HTMLElement>('[data-status-parte]')!;
-  const statusPaginas = controles.querySelector<HTMLElement>('[data-status-paginas]')!;
   const btnAnt = controles.querySelector<HTMLButtonElement>('[data-virar="anterior"]')!;
   const btnProx = controles.querySelector<HTMLButtonElement>('[data-virar="proxima"]')!;
   const barraProgresso = livro.querySelector<HTMLElement>('[data-progresso]');
-  const { anterior, anteriorTitulo, proxima, proximaTitulo } = livro.dataset;
-
-  statusParte.hidden = !livro.dataset.parte;
-
-  // Ordem das páginas do livro (capa primeiro), para saber para que lado virar
-  const ordem: string[] = JSON.parse(document.getElementById('ordem-livro')?.textContent ?? '[]');
-  const indiceAtual = Number(livro.dataset.indice ?? 0);
-  const indiceDe = (href: string) => ordem.indexOf(new URL(href, location.href).pathname);
+  const numEsq = livro.querySelector<HTMLElement>('[data-num-esq]')!;
+  const numDir = livro.querySelector<HTMLElement>('[data-num-dir]')!;
+  const cabecaEsq = livro.querySelector<HTMLElement>('.livro__cabeca--esq')!;
+  const cabecaDir = livro.querySelector<HTMLElement>('.livro__cabeca--dir')!;
+  const statusPaginas = () => controles.querySelector<HTMLElement>('[data-status-paginas]');
+  const statusParte = () => controles.querySelector<HTMLElement>('[data-status-parte]');
+  statusParte()!.hidden = !livro.dataset.parte;
 
   const ciclo = new AbortController();
   const { signal } = ciclo;
   document.addEventListener('astro:before-swap', () => ciclo.abort(), { once: true });
-  // Lidos antes de diagramar: a primeira diagramação já grava a página 1
-  const posicaoSalva = ler<{ caractere: number }>(CHAVE_POSICAO);
-  const rolagemSalva = ler<{ y: number }>(CHAVE_ROLAGEM);
   const hashInicial = decodeURIComponent(location.hash);
+  const versao = livro.dataset.versao ?? '';
 
   /** Linha de progresso (0 a 1) no alto da moldura. */
   function progresso(fracao: number) {
     barraProgresso?.style.setProperty('--fracao', String(Math.min(1, Math.max(0, fracao))));
   }
 
-  // Links para outras páginas do livro (sumário, abas, Anterior/Próxima)
+  // Ordem do livro (Livro.astro). A página aberta é guardada antes de o leitor mexer nela.
+  const indice: Indice[] = JSON.parse(document.getElementById('livro-entradas')?.textContent ?? '[]');
+  const aqui = extrair(document, location.pathname);
+  if (aqui) guardarAtual(aqui);
+  const entradas: Entrada[] = indice.map((x, i) => ({ ...x, i, dados: null, fonte: null, faixa: null, paginas: [], medida: '', original: true, carga: null }));
+  const indiceDe = (href: string) => entradas.findIndex((e) => caminho(e.href) === caminho(href));
+  let dono = indiceDe(location.pathname);
+
+  // Página fora do livro ou do Quiz/Exercícios: só as setas
   let navegando = false;
-  function irParaPaginaDoSite(href: string) {
+  let corrido = false;
+  /** Sai do leitor para outra página do site (Exercícios, Quiz, capa), deslizando para o lado. */
+  function sairPara(href: string, sentido: 1 | -1) {
     if (navegando) return;
     navegando = true;
-    navigate(href);
-  }
-
-  // ---------------------------------------------------------------- rolagem
-  if (livro.dataset.modo === 'rolagem') {
-    livro.dataset.pronto = 'true';
-    statusPaginas.hidden = true;
-    controles.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
-    btnAnt.setAttribute('aria-label', `Anterior: ${anteriorTitulo}`);
-    btnProx.setAttribute('aria-label', `Próxima: ${proximaTitulo}`);
-    btnAnt.addEventListener('click', () => anterior && irParaPaginaDoSite(anterior + ULTIMA_PAGINA));
-    btnProx.addEventListener('click', () => proxima && irParaPaginaDoSite(proxima));
-    [anterior, proxima].forEach((href) => href && prefetch(href.split('#')[0]));
-    abrirCapaSePedido(livro);
-    return;
-  }
-
-  // ---------------------------------------------------------------- paginado
-  const numEsq = livro.querySelector<HTMLElement>('[data-num-esq]')!;
-  const numDir = livro.querySelector<HTMLElement>('[data-num-dir]')!;
-
-  numerarListas(texto);
-  // No modo paginado, o conteúdo sai do texto para `fonte` (fora da tela) e as
-  // páginas ficam numa faixa; no modo corrido, ele fica no texto, em fluxo normal.
-  const fonte = document.createElement('div');
-  const faixa = document.createElement('div');
-  faixa.className = 'livro__faixa';
-
-  let corrido = false;
-  let paginado = false;
-  let colunas = 1;
-  let largura = 0; // de uma página, px
-  let altura = 0;
-  let vao = 0;
-  let paginas: HTMLElement[] = [];
-  let atual = 0; // índice da virada (par de páginas no computador)
-  let medidasFeitas = '';
-  const estadoDetalhes = new WeakMap<HTMLDetailsElement, boolean>();
-  // A posição só é gravada depois de o leitor chegar onde a pessoa parou
-  let podeGravar = false;
-
-  const totalViradas = () => Math.max(1, Math.ceil(paginas.length / colunas));
-  const folheador = criarFolheador(livro, texto);
-
-  /** Mede a área de leitura. Devolve true se mudou desde a última paginação. */
-  function medir() {
-    colunas = COMPUTADOR.matches ? 2 : 1;
-    livro!.dataset.colunas = String(colunas);
-    const margem = parseFloat(getComputedStyle(livro!).paddingLeft) || 0;
-    vao = colunas === 2 ? Math.round(2 * margem) : 0;
-    const larguraTexto = Math.floor(texto!.clientWidth);
-    largura = colunas === 2 ? Math.floor((larguraTexto - vao) / 2) : larguraTexto;
-    altura = Math.floor(texto!.clientHeight);
-    const chave = `${colunas}:${largura}:${altura}`;
-    const mudou = chave !== medidasFeitas;
-    medidasFeitas = chave;
-    return mudou;
-  }
-
-  /** Posição de leitura: o primeiro caractere da página visível, contado do início. */
-  function caractereAtual() {
-    let n = 0;
-    for (let i = 0; i < atual * colunas && i < paginas.length; i++) n += paginas[i].textContent!.length;
-    return n;
-  }
-  function paginaDoCaractere(c: number) {
-    let n = 0;
-    for (let i = 0; i < paginas.length; i++) {
-      n += paginas[i].textContent!.length;
-      if (n > c) return i;
-    }
-    return paginas.length - 1;
-  }
-  function paginaDe(el: Element) {
-    const i = paginas.findIndex((p) => p.contains(el));
-    return i < 0 ? 0 : i;
-  }
-
-  /** Volta ao modo de fluxo normal se a paginação falhar: nunca deixar o leitor em branco. */
-  function desistirDePaginar(erro: unknown) {
-    console.error('Falha ao paginar; a página segue com rolagem.', erro);
-    juntar(fonte, faixa);
-    faixa.remove();
-    texto!.append(...fonte.childNodes);
-    paginado = false;
-    livro!.dataset.modo = 'rolagem';
-    livro!.dataset.pronto = 'true';
-    controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
-    observador.disconnect();
-  }
-
-  /** (Re)distribui o conteúdo em páginas, mantendo a posição de leitura. */
-  function paginarTudo(manter: { caractere?: number; elemento?: Element; pagina?: number } = {}) {
-    if (!paginado) return;
-    folheador.terminar();
-    juntar(fonte, faixa);
-    medir();
-    faixa.style.gap = `${vao}px`;
-    try {
-      paginas = paginar(fonte, faixa, { largura, altura });
-    } catch (erro) {
-      desistirDePaginar(erro);
-      return;
-    }
-    paginas.forEach((p, i) => {
-      p.dataset.pagina = String(i + 1);
-      p.setAttribute('aria-label', `Página ${i + 1} de ${paginas.length}`);
-    });
-    folheador.preparar(paginas, { colunas, largura, vao });
-    let pagina = 0;
-    if (manter.elemento && texto!.contains(manter.elemento)) pagina = paginaDe(manter.elemento);
-    else if (manter.caractere !== undefined) pagina = paginaDoCaractere(manter.caractere);
-    else if (manter.pagina !== undefined) pagina = Math.min(manter.pagina, paginas.length - 1);
-    irPara(Math.floor(pagina / colunas), false);
-    livro!.dataset.pronto = 'true';
-    paginas.forEach((p) => p.querySelectorAll('details').forEach((d) => estadoDetalhes.set(d, d.open)));
-  }
-
-  /** Deslocamento da faixa que mostra a virada `v`. */
-  const posicaoDa = (v: number) => -v * colunas * (largura + vao);
-
-  function pararDeslize() {
-    faixa.getAnimations().forEach((a) => a.cancel());
-  }
-
-  /** Tablet (uma página): a faixa desliza de uma página para a outra, sem página em branco. */
-  function deslizar(de: number, para: number) {
-    pararDeslize();
-    faixa.style.transform = `translate3d(${para}px, 0, 0)`;
-    if (SEM_ANIMACAO.matches || de === para) return;
-    faixa.animate([{ transform: `translate3d(${de}px, 0, 0)` }, { transform: `translate3d(${para}px, 0, 0)` }], {
-      duration: DESLIZE_MS,
-      easing: 'cubic-bezier(0.3, 0.1, 0.3, 1)',
-    });
-  }
-
-  function mostrarVirada() {
-    faixa.style.transform = `translate3d(${posicaoDa(atual)}px, 0, 0)`;
-    paginas.forEach((p, i) => {
-      const visivel = Math.floor(i / colunas) === atual;
-      p.inert = !visivel;
-      p.toggleAttribute('data-visivel', visivel);
-    });
-  }
-
-  function atualizarInterface() {
-    const primeira = atual * colunas + 1;
-    const ultima = Math.min(primeira + colunas - 1, paginas.length);
-    statusPaginas.textContent = `pág. ${primeira} de ${paginas.length}`;
-    numEsq.textContent = String(primeira);
-    numDir.textContent = colunas === 2 ? (ultima > primeira ? String(ultima) : '') : String(primeira);
-    progresso(paginas.length ? ultima / paginas.length : 0);
-
-    const noInicio = atual === 0;
-    const noFim = atual >= totalViradas() - 1;
-    livro!.classList.toggle('livro--abertura', noInicio);
-    btnAnt.setAttribute('aria-label', noInicio ? `Voltar: ${anteriorTitulo}` : 'Página anterior');
-    btnProx.setAttribute('aria-label', noFim ? `Seguir: ${proximaTitulo}` : 'Próxima página');
-    btnAnt.dataset.borda = String(noInicio);
-    btnProx.dataset.borda = String(noFim);
-  }
-
-  /** Vai para uma virada; com `folhear`, anima a folha girando (duas páginas) ou deslizando (uma). */
-  function irPara(indice: number, folhear = true) {
-    const de = atual;
-    atual = Math.min(Math.max(indice, 0), totalViradas() - 1);
-    if (atual !== de) document.dispatchEvent(new CustomEvent('livro:virada'));
-    if (folhear && atual !== de && !SEM_ANIMACAO.matches && colunas === 2) {
-      pararDeslize();
-      folheador.virar(de, atual, mostrarVirada);
-    } else if (folhear && atual !== de && colunas === 1) {
-      folheador.terminar();
-      const inicio = posicaoDa(de);
-      mostrarVirada();
-      deslizar(inicio, posicaoDa(atual));
-    } else {
-      folheador.terminar();
-      pararDeslize();
-      mostrarVirada();
-    }
-    atualizarInterface();
-    if (podeGravar && livro!.dataset.parte) gravar(CHAVE_POSICAO, { caminho: location.pathname, caractere: caractereAtual() });
-  }
-
-  /**
-   * Troca de página do site. A página nova entra deslizando para o lado, com uma
-   * sombra leve (base.css, data-deslize): nunca aparece página em branco.
-   */
-  function navegarPara(href: string, sentidoPadrao: 1 | -1 = 1) {
-    if (navegando) return;
-    const i = indiceDe(href);
-    const distancia = i < 0 ? 0 : i - indiceAtual;
-    const sentido: 1 | -1 = distancia === 0 ? sentidoPadrao : distancia > 0 ? 1 : -1;
     document.dispatchEvent(new CustomEvent('livro:virada'));
     if (!corrido && !SEM_ANIMACAO.matches) {
       document.addEventListener(
@@ -341,47 +204,533 @@ export function iniciarLivro() {
         { once: true },
       );
     }
-    irParaPaginaDoSite(href);
+    navigate(href);
   }
 
+  // ---------------------------------------------------------------- rolagem
+  if (livro.dataset.modo === 'rolagem' || dono < 0) {
+    const { anterior, anteriorTitulo, proxima, proximaTitulo } = livro.dataset;
+    livro.dataset.pronto = 'true';
+    controles.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
+    btnAnt.setAttribute('aria-label', `Anterior: ${anteriorTitulo}`);
+    btnProx.setAttribute('aria-label', `Próxima: ${proximaTitulo}`);
+    btnAnt.addEventListener('click', () => anterior && sairPara(anterior + ULTIMA_PAGINA, -1));
+    btnProx.addEventListener('click', () => proxima && sairPara(proxima, 1));
+    [anterior, proxima].forEach((href) => href && prefetch(href.split('#')[0]));
+    abrirCapaSePedido(livro);
+    return;
+  }
+
+  // O conteúdo da página aberta sai do texto: o leitor decide onde ele fica
+  const primeira = entradas[dono];
+  primeira.dados = aqui;
+  primeira.fonte = document.createElement('div');
+  while (texto.firstChild) primeira.fonte.append(texto.firstChild);
+  numerarListas(primeira.fonte);
+
+  /** Baixa (uma vez) o conteúdo de uma entrada. */
+  function carregar(e: Entrada): Promise<void> {
+    if (e.externa) return Promise.resolve();
+    if (e.fonte) return Promise.resolve();
+    e.carga ??= baixar(e.href).then((d) => {
+      e.dados = d;
+      e.fonte = criarConteudo(d);
+      numerarListas(e.fonte);
+    });
+    return e.carga;
+  }
+
+  // ------------------------------------------------- moldura da página aberta
+  /** A entrada `i` passa a ser a página aberta: título, barra, abas, sumário e endereço. */
+  function definirDono(i: number, historia: Historia, hash = '') {
+    const e = entradas[i];
+    if (!e?.dados) return;
+    const mudou = dono !== i;
+    dono = i;
+    if (mudou) {
+      aplicarMoldura(e.dados, livro!, controles!);
+      if (corrido) {
+        controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
+      }
+      if (/^\d+\.\d+$/.test(e.chave)) gravarUltimaSecao(e.chave);
+    }
+    const url = e.href + hash;
+    if (historia !== 'nenhuma' && location.pathname + location.hash !== url) {
+      const estado = { ...(history.state ?? {}), index: (history.state?.index ?? 0) + (historia === 'push' ? 1 : 0), scrollX: 0, scrollY: 0, livro: e.href };
+      if (historia === 'push') history.pushState(estado, '', url);
+      else history.replaceState(estado, '', url);
+    }
+    if (mudou) {
+      iniciarLidas();
+      atualizarSumario();
+      mostrarAtualNaLateral();
+    }
+  }
+  // A página aberta já é uma página do livro desde o começo
+  if (/^\d+\.\d+$/.test(primeira.chave)) gravarUltimaSecao(primeira.chave);
+
+  // ---------------------------------------------------------------- estado
+  let paginado = false;
+  let colunas: 1 | 2 = 1;
+  let largura = 0; // de uma página, px
+  let altura = 0;
+  let vao = 0;
+  let medida = '';
+  let seq: Sequencia = montarSequencia([], 1);
+  let atual = 0; // índice da virada
+  let mostrada: Dupla = [];
+  let podeGravar = false;
+  let pedido = 0;
+  /** Trecho que a pessoa está lendo: muda quando ela vira a página, não quando o livro é repaginado. */
+  let leitura: { entrada: number; caractere: number } | null = null;
+  const estadoDetalhes = new WeakMap<HTMLDetailsElement, boolean>();
+  const folheador = criarFolheador(livro, texto);
+  // As páginas de todas as entradas vivas ficam aqui; só as da virada aparecem
+  const vista = document.createElement('div');
+  vista.className = 'livro__faixa';
+
+  /** Mede a área de leitura. Devolve true se mudou desde a última paginação. */
+  function medir() {
+    colunas = COMPUTADOR.matches ? 2 : 1;
+    livro!.dataset.colunas = String(colunas);
+    const margem = parseFloat(getComputedStyle(livro!).paddingLeft) || 0;
+    vao = colunas === 2 ? Math.round(2 * margem) : 0;
+    const larguraTexto = Math.floor(texto!.clientWidth);
+    largura = colunas === 2 ? Math.floor((larguraTexto - vao) / 2) : larguraTexto;
+    altura = Math.floor(texto!.clientHeight);
+    const nova = `${colunas}:${largura}:${altura}`;
+    const mudou = nova !== medida;
+    medida = nova;
+    folheador.preparar({ colunas, largura, vao });
+    return mudou;
+  }
+
+  // Contagens de páginas guardadas (mesmo build, mesma medida)
+  function lerContagens(): Record<string, number> {
+    const c = lerJson<Contagens>(CHAVE_CONTAGENS);
+    return c && c.versao === versao && c.medida === medida && c.n ? c.n : {};
+  }
+  let guardadas: Record<string, number> = {};
+  function guardarContagens() {
+    const n: Record<string, number> = { ...guardadas };
+    for (const e of entradas) if (e.original && e.medida === medida && !e.externa) n[e.href] = e.paginas.length;
+    guardadas = n;
+    gravarJson(CHAVE_CONTAGENS, { versao, medida, n } satisfies Contagens);
+  }
+  const contagemDe = (e: Entrada): number | null => (e.externa ? 0 : e.medida === medida ? e.paginas.length : guardadas[e.href] ?? null);
+
+  /** Pagina uma entrada na medida atual. Devolve true se a quantidade de páginas mudou. */
+  function paginarEntrada(e: Entrada): boolean {
+    if (!e.fonte) return false;
+    const antes = contagemDe(e);
+    if (!e.faixa) {
+      e.faixa = document.createElement('div');
+      e.faixa.className = 'livro__paginas';
+      e.faixa.dataset.entrada = e.href;
+    }
+    const estava = e.faixa.isConnected;
+    if (!estava) vista.append(e.faixa);
+    juntar(e.fonte, e.faixa);
+    e.paginas = paginar(e.fonte, e.faixa, { largura, altura });
+    e.medida = medida;
+    e.paginas.forEach((p, k) => {
+      p.dataset.entrada = e.href;
+      p.dataset.k = String(k);
+      p.inert = true;
+      p.querySelectorAll('details').forEach((d) => estadoDetalhes.set(d, d.open));
+    });
+    if (!estava) e.faixa.remove();
+    if (e.original && guardadas[e.href] !== e.paginas.length) guardarContagens();
+    return antes !== e.paginas.length;
+  }
+
+  function montar() {
+    seq = montarSequencia(
+      entradas.map((e) => ({ contagem: contagemDe(e) ?? 0, iniciaParte: e.iniciaParte, externa: e.externa })),
+      colunas,
+    );
+    livro!.dataset.viradas = String(seq.viradas);
+  }
+
+  /** Página (elemento) de uma casa da sequência, ou null (em branco, fora do livro, ainda não paginada). */
+  function paginaDaCasa(c: number): HTMLElement | null {
+    if (c < 0 || c >= seq.casas) return null;
+    const i = seq.dono[c];
+    if (i < 0) return null;
+    const e = entradas[i];
+    return e.medida === medida ? e.paginas[seq.pagina[c]] ?? null : null;
+  }
+
+  /** Entradas com páginas nas viradas `v` e vizinhas (as vizinhas ficam prontas para virar). */
+  function entradasDaVirada(v: number) {
+    const lista = new Set<Entrada>();
+    for (const c of casasDaVirada(seq, Math.min(Math.max(v, 0), seq.viradas - 1))) if (c >= 0 && seq.dono[c] >= 0) lista.add(entradas[seq.dono[c]]);
+    return lista;
+  }
+
+  /** Garante as páginas das entradas da virada `v` (baixa e pagina). Devolve true se a sequência mudou. */
+  async function garantirVirada(v: number): Promise<boolean> {
+    const lista = [...entradasDaVirada(v)].filter((e) => e.medida !== medida);
+    if (!lista.length) return false;
+    await Promise.all(lista.map(carregar));
+    let mudou = false;
+    for (const e of lista) if (e.medida !== medida && paginarEntrada(e)) mudou = true;
+    if (mudou) montar();
+    return mudou;
+  }
+
+  /** Caracteres antes da página `k` da entrada (para guardar a posição de leitura). */
+  function caractereDa(e: Entrada, k: number) {
+    let n = 0;
+    for (let j = 0; j < k && j < e.paginas.length; j++) n += e.paginas[j].textContent!.length;
+    return n;
+  }
+  function paginaDoCaractere(e: Entrada, c: number) {
+    let n = 0;
+    for (let j = 0; j < e.paginas.length; j++) {
+      n += e.paginas[j].textContent!.length;
+      if (n > c) return j;
+    }
+    return Math.max(0, e.paginas.length - 1);
+  }
+  function paginaDoElemento(e: Entrada, id: string) {
+    const k = e.paginas.findIndex((p) => p.querySelector(`#${CSS.escape(id)}`));
+    return k < 0 ? 0 : k;
+  }
+
+  /** Primeira página da entrada dona visível agora (âncora para manter a posição). */
+  function ancora(): { entrada: number; caractere: number } {
+    for (const c of casasDaVirada(seq, atual)) {
+      if (c >= 0 && seq.dono[c] === dono) return { entrada: dono, caractere: caractereDa(entradas[dono], seq.pagina[c]) };
+    }
+    return { entrada: dono, caractere: 0 };
+  }
+
+  /** Resolve o alvo numa virada (com a sequência atual). */
+  function resolver(alvo: Alvo): number {
+    if ('virada' in alvo) return Math.min(Math.max(alvo.virada, 0), seq.viradas - 1);
+    const e = entradas[alvo.entrada];
+    const n = contagemDe(e) ?? 1;
+    let k = 0;
+    if (alvo.pagina === 'fim') k = n - 1;
+    else if (typeof alvo.pagina === 'number') k = alvo.pagina;
+    else if (alvo.elemento && e.medida === medida) k = paginaDoElemento(e, alvo.elemento);
+    else if (alvo.caractere !== undefined && e.medida === medida) k = paginaDoCaractere(e, alvo.caractere);
+    return viradaDaPagina(seq, alvo.entrada, Math.min(Math.max(k, 0), Math.max(0, n - 1)));
+  }
+
+  // ---------------------------------------------------------------- mostrar
+  /** Põe na tela as páginas da virada atual (as outras ficam escondidas ou fora do documento). */
+  function mostrar() {
+    const casas = casasDaVirada(seq, atual);
+    const vivas = new Set<Entrada>([...entradasDaVirada(atual - 1), ...entradasDaVirada(atual), ...entradasDaVirada(atual + 1)]);
+    for (const f of [...vista.children]) if (![...vivas].some((e) => e.faixa === f)) f.remove();
+    for (const e of vivas) if (e.faixa && e.medida === medida && !e.faixa.isConnected) vista.append(e.faixa);
+    vista.querySelectorAll<HTMLElement>('.pagina[data-visivel]').forEach((p) => {
+      p.removeAttribute('data-visivel');
+      p.inert = true;
+    });
+    mostrada = casas.map((c, col) => {
+      const p = paginaDaCasa(c);
+      if (p) {
+        p.style.left = `${col * (largura + vao)}px`;
+        p.dataset.pagina = numeroDaCasa(seq, c);
+        p.setAttribute('aria-label', `Página ${c}`);
+        p.setAttribute('data-visivel', '');
+        p.inert = false;
+      }
+      return p;
+    });
+    livro!.dataset.virada = String(atual);
+  }
+
+  function atualizarInterface() {
+    const casas = casasDaVirada(seq, atual);
+    const [esq, dir] = colunas === 2 ? casas : [casas[0], casas[0]];
+    numEsq.textContent = numeroDaCasa(seq, esq);
+    numDir.textContent = numeroDaCasa(seq, dir);
+    // Cabeçalho corrente: o da página de cada lado; não aparece na primeira página de uma entrada
+    const cabeca = (c: number, lado: 'esq' | 'dir', el: HTMLElement) => {
+      const i = c >= 0 && c < seq.casas ? seq.dono[c] : -1;
+      const d = i >= 0 ? entradas[i].dados : null;
+      el.hidden = !d || seq.pagina[c] === 0;
+      if (d) el.textContent = lado === 'esq' ? d.cabecaEsq : d.cabecaDir;
+    };
+    if (colunas === 2) cabeca(esq, 'esq', cabecaEsq);
+    cabeca(dir, 'dir', cabecaDir);
+    const sp = statusPaginas();
+    // o total aparece quando todas as páginas do livro estiverem contadas
+    if (sp) sp.textContent = completo() ? `pág. ${primeiroNumero(seq, atual)} de ${seq.total}` : `pág. ${primeiroNumero(seq, atual)}`;
+    const fracao = seq.viradas > 1 ? atual / (seq.viradas - 1) : 0;
+    progresso(fracao);
+    // Folhas empilhadas dos dois lados: mais grossas do lado em que há mais páginas
+    livro!.style.setProperty('--pilha-esq', `${Math.round(fracao * 10) + 8}px`);
+    livro!.style.setProperty('--pilha-dir', `${Math.round((1 - fracao) * 10) + 8}px`);
+    const noInicio = atual === 0;
+    const noFim = atual >= seq.viradas - 1;
+    btnAnt.setAttribute('aria-label', noInicio ? 'Voltar à capa' : 'Página anterior');
+    btnProx.setAttribute('aria-label', noFim ? 'Fechar o livro' : 'Próxima página');
+    // borda: a próxima seta já sai da página do livro aberta
+    btnAnt.dataset.borda = String(atual <= primeiraVirada(seq, dono));
+    btnProx.dataset.borda = String(atual >= ultimaVirada(seq, dono, contagemDe(entradas[dono]) ?? 1));
+  }
+
+  function gravarAgora() {
+    if (!podeGravar || !paginado) return;
+    const a = ancora();
+    if (entradas[a.entrada]?.dados?.dados.parte) gravarPosicao({ caminho: entradas[a.entrada].href, caractere: a.caractere });
+  }
+
+  function pararDeslize() {
+    vista.querySelectorAll<HTMLElement>('.pagina').forEach((p) => {
+      p.getAnimations().forEach((a) => a.cancel());
+      p.removeAttribute('data-saindo');
+    });
+  }
+
+  /** Tablet (uma página): a página nova entra deslizando e a velha sai, sem página em branco. */
+  function deslizar(velha: HTMLElement | null, avancar: boolean) {
+    const nova = mostrada[0];
+    if (SEM_ANIMACAO.matches || !velha || !nova || velha === nova || !velha.isConnected) return;
+    const w = largura + 24;
+    velha.setAttribute('data-saindo', '');
+    velha.style.left = '0px';
+    const opcoes: KeyframeAnimationOptions = { duration: DESLIZE_MS, easing: CURVA_DESLIZE };
+    nova.animate([{ transform: `translateX(${avancar ? w : -w}px)` }, { transform: 'none' }], opcoes);
+    const saida = velha.animate([{ transform: 'none' }, { transform: `translateX(${avancar ? -w : w}px)` }], opcoes);
+    const fim = () => velha.removeAttribute('data-saindo');
+    saida.finished.then(fim, fim);
+  }
+
+  /**
+   * Vai até o alvo. Vizinha: a folha vira; longe (sumário, abas, links): folhear
+   * rápido. Baixa e pagina antes o que faltar (normalmente já está pronto).
+   */
+  async function irPara(alvo: Alvo, opcoes: { folhear?: boolean; historia?: Historia; hash?: string } = {}) {
+    const { folhear = true, historia = 'push', hash = '' } = opcoes;
+    const meu = ++pedido;
+    const antes = mostrada.slice();
+    const de = atual;
+    // A entrada do alvo precisa estar paginada para achar a página certa
+    if (!('virada' in alvo)) {
+      const e = entradas[alvo.entrada];
+      if (e.medida !== medida) {
+        await carregar(e);
+        if (meu !== pedido) return;
+        if (e.medida !== medida && paginarEntrada(e)) montar();
+      }
+    }
+    // E as das páginas que vão aparecer (uma dupla pode ter duas entradas)
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      if (!(await garantirVirada(resolver(alvo)))) break;
+      if (meu !== pedido) return;
+    }
+    if (meu !== pedido) return;
+    const para = resolver(alvo);
+    atual = para;
+    const distancia = Math.abs(para - de);
+    if (folhear && distancia > 0 && !SEM_ANIMACAO.matches && (colunas === 2 || distancia > 1)) {
+      pararDeslize();
+      const depois = casasDaVirada(seq, para).map(paginaDaCasa);
+      folheador.virar(antes, depois, para > de, mostrar, distancia > 1 ? Math.min(8, distancia) : 1);
+    } else if (folhear && distancia === 1 && colunas === 1) {
+      folheador.terminar();
+      pararDeslize();
+      mostrar();
+      deslizar(antes[0], para > de);
+    } else {
+      folheador.terminar();
+      pararDeslize();
+      mostrar();
+    }
+    if (distancia > 0) document.dispatchEvent(new CustomEvent('livro:virada'));
+    definirDono(donoDaVirada(seq, atual), historia, hash);
+    atualizarInterface();
+    leitura = ancora();
+    gravarAgora();
+    preparadasVizinhas();
+  }
+
+  /** Deixa prontas (baixadas e paginadas) as páginas antes e depois da virada atual. */
+  function preparadasVizinhas() {
+    const v = atual;
+    const faltam = [...entradasDaVirada(v - 1), ...entradasDaVirada(v + 1)].filter((e) => e.medida !== medida);
+    // a entrada seguinte e a anterior à página aberta também
+    for (const i of [dono - 1, dono + 1]) {
+      const e = entradas[i];
+      if (e && !e.externa && e.medida !== medida) faltam.push(e);
+      if (e?.externa) prefetch(e.href);
+    }
+    if (!faltam.length) return;
+    Promise.all(faltam.map(carregar))
+      .then(() => {
+        if (signal.aborted || !paginado || atual !== v) return;
+        const a = ancora();
+        let mudou = false;
+        for (const e of new Set(faltam)) if (e.medida !== medida && paginarEntrada(e)) mudou = true;
+        if (mudou) {
+          montar();
+          atual = resolver({ entrada: a.entrada, caractere: a.caractere });
+          mostrar();
+          atualizarInterface();
+        } else {
+          mostrar();
+        }
+      })
+      .catch(() => {});
+  }
+
+  /** Pagina de novo todas as entradas (outra medida de tela, fontes que chegaram). */
+  async function repaginarTudo() {
+    // o trecho que a pessoa lia (não o da última repaginação: repaginar duas vezes seguidas não anda)
+    const a = leitura ?? ancora();
+    const meu = ++pedido;
+    const todas = entradas.filter((e) => !e.externa);
+    const precisam = todas.filter((e) => e.medida !== medida);
+    const conhecidas = lerContagens();
+    guardadas = conhecidas;
+    // com as contagens guardadas, só as entradas por perto precisam ser paginadas agora
+    const perto = new Set([entradas[a.entrada], entradas[a.entrada - 1], entradas[a.entrada + 1]].filter((e): e is Entrada => !!e && !e.externa));
+    const agora = precisam.filter((e) => perto.has(e) || conhecidas[e.href] === undefined);
+    await Promise.all(agora.map(carregar));
+    if (meu !== pedido || signal.aborted) return;
+    for (const e of agora) paginarEntrada(e);
+    montar();
+    atual = resolver({ entrada: a.entrada, caractere: a.caractere });
+    folheador.terminar();
+    pararDeslize();
+    mostrar();
+    atualizarInterface();
+    preparadasVizinhas();
+  }
+
+  // ---------------------------------------------------------------- comandos
   const avancar = () => {
-    if (corrido) return proxima && navegarPara(proxima, 1);
-    if (atual < totalViradas() - 1) irPara(atual + 1);
-    else if (proxima) navegarPara(proxima, 1);
+    if (corrido) {
+      const prox = entradas[dono + 1];
+      if (!prox) return sairPara(livro!.dataset.proxima ?? '/', 1);
+      return irParaEntrada(dono + 1, '');
+    }
+    // Fim de uma entrada com Exercícios/Quiz logo depois: vai para lá
+    const casas = casasDaVirada(seq, atual).filter((c) => c >= 0 && seq.dono[c] >= 0);
+    const ultima = casas.at(-1);
+    if (ultima !== undefined) {
+      const i = seq.dono[ultima];
+      const fimDaEntrada = seq.pagina[ultima] === (contagemDe(entradas[i]) ?? 1) - 1;
+      if (fimDaEntrada && entradas[i + 1]?.externa) return sairPara(entradas[i + 1].href, 1);
+    }
+    if (atual < seq.viradas - 1) irPara({ virada: atual + 1 });
+    else sairPara(entradas.at(-1)?.dados?.dados.proxima ?? livro!.dataset.proxima ?? '/', 1);
   };
   const voltar = () => {
-    if (corrido) return anterior && navegarPara(anterior, -1);
-    if (atual > 0) irPara(atual - 1);
-    else if (anterior) navegarPara(anterior + ULTIMA_PAGINA, -1);
+    if (corrido) {
+      const ant = entradas[dono - 1];
+      if (!ant) return sairPara(livro!.dataset.anterior ?? '/', -1);
+      return irParaEntrada(dono - 1, ant.externa ? ULTIMA_PAGINA : '');
+    }
+    const casas = casasDaVirada(seq, atual).filter((c) => c >= 0 && seq.dono[c] >= 0);
+    const primeiraCasa = casas[0];
+    if (primeiraCasa !== undefined) {
+      const i = seq.dono[primeiraCasa];
+      if (seq.pagina[primeiraCasa] === 0 && entradas[i - 1]?.externa) return sairPara(entradas[i - 1].href + ULTIMA_PAGINA, -1);
+    }
+    if (atual > 0) irPara({ virada: atual - 1 });
+    else sairPara(entradas[0]?.dados?.dados.anterior ?? livro!.dataset.anterior ?? '/', -1);
   };
 
-  livro.addEventListener('click', (e) => {
-    const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
-    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (a.target || a.hasAttribute('download') || a.hasAttribute('data-lightbox')) return;
-    const destino = new URL(a.href, location.href);
-    if (destino.origin !== location.origin) return;
-    if (destino.pathname === location.pathname) {
-      // âncora na mesma página (letras do glossário, índice): o livro vai até lá
-      if (!destino.hash || corrido) return;
-      e.preventDefault();
-      history.pushState(history.state, '', destino.hash);
-      irParaHash(true);
-      return;
+  /** Abre a entrada `i` (sumário, abas, links): no livro, folheando até lá; no celular, no lugar. */
+  function irParaEntrada(i: number, hash: string, historia: Historia = 'push') {
+    const e = entradas[i];
+    if (!e) return;
+    if (e.externa) return sairPara(e.href + hash, i > dono ? 1 : -1);
+    if (corrido) return irParaEntradaCorrido(i, hash, historia);
+    let alvo: Alvo = { entrada: i };
+    let hashFinal = '';
+    if (hash === ULTIMA_PAGINA) alvo = { entrada: i, pagina: 'fim' };
+    else if (hash === CONTINUAR) {
+      const p = lerPosicao(e.href);
+      alvo = p ? { entrada: i, caractere: p.caractere } : { entrada: i };
+    } else if (hash.length > 1) {
+      alvo = { entrada: i, elemento: hash.slice(1) };
+      hashFinal = hash;
     }
-    if (indiceDe(a.href) < 0) return;
-    e.preventDefault();
-    navegarPara(a.href);
-  });
+    return irPara(alvo, { historia, hash: hashFinal }).then(() => {
+      if (e.chave === 'glossario' && hashFinal) destacarVerbete(hashFinal.slice(1));
+    });
+  }
+
+  // Links para páginas do livro (conteúdo, sumário, abas, menu): o leitor vai até lá sem recarregar
+  document.addEventListener(
+    'click',
+    (ev) => {
+      const a = (ev.target as Element).closest?.<HTMLAnchorElement>('a[href]');
+      if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      if (a.target || a.hasAttribute('download') || a.hasAttribute('data-lightbox') || a.closest('.livro__viradas')) return;
+      const destino = new URL(a.href, location.href);
+      if (destino.origin !== location.origin) return;
+      const i = indiceDe(destino.pathname);
+      if (i < 0) return; // fora do livro: o roteador do site cuida
+      const hash = decodeURIComponent(destino.hash);
+      // âncora na própria página no celular: rolagem normal do navegador
+      if (corrido && i === dono && hash) return;
+      ev.preventDefault();
+      document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close());
+      irParaEntrada(i, hash);
+    },
+    { capture: true, signal },
+  );
+
+  // Voltar e avançar do navegador entre páginas do livro: sem recarregar
+  window.addEventListener(
+    'popstate',
+    (ev) => {
+      const i = indiceDe(location.pathname);
+      if (i < 0 || entradas[i].externa) return; // o roteador do site cuida
+      ev.stopImmediatePropagation();
+      irParaEntrada(i, decodeURIComponent(location.hash), 'nenhuma');
+    },
+    { capture: true, signal },
+  );
 
   // Cantos da página (mouse)
   livro.querySelector('[data-canto="proxima"]')?.addEventListener('click', () => avancar());
   livro.querySelector('[data-canto="anterior"]')?.addEventListener('click', () => voltar());
+  btnAnt.addEventListener('click', () => voltar());
+  btnProx.addEventListener('click', () => avancar());
 
-  // Conteúdo que muda de tamanho: repagina e fica na página de quem mudou
-  texto.addEventListener('livro:reposicionar', (e) => paginarTudo({ elemento: e.target as Element }));
-  // Conteúdo que muda sozinho (busca do glossário): repagina e volta à primeira
-  texto.addEventListener('livro:atualizar', () => paginarTudo({ pagina: 0 }));
+  /** Entrada a que pertence um elemento do texto. */
+  function entradaDoElemento(el: Element): Entrada | null {
+    const href = el.closest<HTMLElement>('.livro__paginas')?.dataset.entrada;
+    const i = href ? indiceDe(href) : dono;
+    return entradas[i] ?? null;
+  }
+  /** Conteúdo que mudou de tamanho: pagina de novo só a entrada dele e fica na página do elemento. */
+  function repaginarEntrada(el: Element, voltarAoInicio = false) {
+    if (!paginado) return;
+    const e = entradaDoElemento(el);
+    if (!e) return;
+    folheador.terminar();
+    pararDeslize();
+    e.original = false;
+    // marca o elemento para achá-lo depois de paginar de novo
+    const marca = `livro-marca-${Date.now()}`;
+    el.setAttribute('data-marca', marca);
+    if (paginarEntrada(e)) montar();
+    let k = 0;
+    if (!voltarAoInicio) {
+      k = e.paginas.findIndex((p) => p.querySelector(`[data-marca="${marca}"]`));
+      if (k < 0) k = 0;
+    }
+    e.fonte?.querySelector(`[data-marca="${marca}"]`)?.removeAttribute('data-marca');
+    e.paginas.forEach((p) => p.querySelector(`[data-marca="${marca}"]`)?.removeAttribute('data-marca'));
+    atual = viradaDaPagina(seq, e.i, k);
+    mostrar();
+    atualizarInterface();
+    leitura = ancora();
+  }
+  texto.addEventListener('livro:reposicionar', (e) => repaginarEntrada(e.target as Element));
+  // Conteúdo que muda sozinho (busca do glossário): repagina e volta à primeira página dele
+  texto.addEventListener('livro:atualizar', (e) => repaginarEntrada(e.target as Element, true));
   // Gabarito aberto ou fechado: repagina e fica na página do botão.
   // O navegador também dispara "toggle" quando um <details> aberto muda de
   // lugar (a própria paginação o move): só conta quando o estado mudou mesmo.
@@ -390,30 +739,11 @@ export function iniciarLivro() {
     (e) => {
       const d = e.target as HTMLDetailsElement;
       if (!paginado || !(d instanceof HTMLDetailsElement) || estadoDetalhes.get(d) === d.open) return;
-      paginarTudo({ elemento: d.querySelector('summary') ?? d });
+      estadoDetalhes.set(d, d.open);
+      repaginarEntrada(d.querySelector('summary') ?? d);
     },
     true,
   );
-
-  function voltarParaOndeParou() {
-    if (posicaoSalva?.caminho === location.pathname) irPara(Math.floor(paginaDoCaractere(posicaoSalva.caractere) / colunas), false);
-  }
-
-  function irParaHash(suave: boolean) {
-    if (!paginado) return;
-    const hash = decodeURIComponent(location.hash);
-    if (hash === ULTIMA_PAGINA) return irPara(totalViradas() - 1, false);
-    if (hash === CONTINUAR) {
-      history.replaceState(history.state, '', location.pathname);
-      voltarParaOndeParou();
-      return;
-    }
-    const alvo = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
-    if (alvo && texto!.contains(alvo)) irPara(Math.floor(paginaDe(alvo) / colunas), suave);
-  }
-
-  btnAnt.addEventListener('click', () => voltar());
-  btnProx.addEventListener('click', () => avancar());
 
   document.addEventListener(
     'keydown',
@@ -423,8 +753,8 @@ export function iniciarLivro() {
       if (alvo.closest('input, textarea, select, .tabela, dialog[open]')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') (e.preventDefault(), avancar());
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') (e.preventDefault(), voltar());
-      else if (e.key === 'Home') (e.preventDefault(), irPara(0));
-      else if (e.key === 'End') (e.preventDefault(), irPara(totalViradas() - 1));
+      else if (e.key === 'Home') (e.preventDefault(), irPara({ entrada: dono, pagina: 0 }));
+      else if (e.key === 'End') (e.preventDefault(), irPara({ entrada: dono, pagina: 'fim' }));
     },
     { signal },
   );
@@ -432,8 +762,10 @@ export function iniciarLivro() {
   // Foco por Tab num link de outra página: mostra a página dele
   texto.addEventListener('focusin', (e) => {
     if (!paginado) return;
-    const i = paginaDe(e.target as Element);
-    if (Math.floor(i / colunas) !== atual) irPara(Math.floor(i / colunas), false);
+    const p = (e.target as Element).closest<HTMLElement>('.pagina');
+    if (!p || p.hasAttribute('data-visivel')) return;
+    const ent = entradaDoElemento(p);
+    if (ent) irPara({ entrada: ent.i, pagina: Number(p.dataset.k) }, { folhear: false });
   });
   // O navegador pode rolar o texto sozinho (busca Ctrl+F, foco): desfaz
   texto.addEventListener('scroll', () => {
@@ -472,14 +804,12 @@ export function iniciarLivro() {
     cancelAnimationFrame(agendado);
     agendado = requestAnimationFrame(() => {
       if (!paginado) return;
-      const anteriorMedida = medidasFeitas;
-      const lendo = caractereAtual(); // antes de medir: a medida nova muda as colunas
-      if (!medir() || !anteriorMedida) return;
-      paginarTudo({ caractere: lendo });
+      const anterior = medida;
+      if (!medir() || !anterior) return;
+      repaginarTudo();
     });
   });
   signal.addEventListener('abort', () => observador.disconnect());
-  window.addEventListener('hashchange', () => irParaHash(true), { signal });
 
   // ------------------------------------------------------------ modo corrido
   let cicloCorrido: AbortController | null = null;
@@ -493,7 +823,8 @@ export function iniciarLivro() {
   }
 
   function gravarRolagem() {
-    if (podeGravar && livro!.dataset.parte) gravar(CHAVE_ROLAGEM, { caminho: location.pathname, y: Math.round(scrollY) });
+    const e = entradas[dono];
+    if (podeGravar && e?.dados?.dados.parte) gravarJson(CHAVES.rolagem, { caminho: e.href, y: Math.round(scrollY) });
   }
 
   function ligarCorrido() {
@@ -527,8 +858,8 @@ export function iniciarLivro() {
     // Blocos e figuras surgem com um fade ao entrar na tela, uma vez só
     if (!SEM_ANIMACAO.matches && 'IntersectionObserver' in window) {
       const vistos = new IntersectionObserver(
-        (entradas) => {
-          for (const en of entradas) {
+        (entradasVistas) => {
+          for (const en of entradasVistas) {
             if (!en.isIntersecting) continue;
             en.target.classList.add('surgiu');
             vistos.unobserve(en.target);
@@ -550,42 +881,173 @@ export function iniciarLivro() {
     }
   }
 
+  function prepararBotoesCorrido() {
+    const d = entradas[dono]?.dados?.dados;
+    btnAnt.setAttribute('aria-label', `Anterior: ${d?.anteriorTitulo ?? ''}`);
+    btnProx.setAttribute('aria-label', `Próxima: ${d?.proximaTitulo ?? ''}`);
+    btnAnt.dataset.borda = btnProx.dataset.borda = 'true';
+    // as vizinhas já ficam baixadas
+    [entradas[dono - 1], entradas[dono + 1]].forEach((x) => x && (x.externa ? prefetch(x.href) : carregar(x).catch(() => {})));
+  }
+
+  /** Celular: troca a página do livro no lugar, sem recarregar; a nova entra deslizando de leve. */
+  async function irParaEntradaCorrido(i: number, hash: string, historia: Historia) {
+    const e = entradas[i];
+    const meu = ++pedido;
+    try {
+      await carregar(e);
+    } catch {
+      if (meu === pedido) navigate(e.href + hash);
+      return;
+    }
+    if (meu !== pedido || !corrido) return;
+    const velha = entradas[dono];
+    const sentido = i > dono ? 1 : -1;
+    document.dispatchEvent(new CustomEvent('livro:virada'));
+    cicloCorrido?.abort();
+    if (velha && velha !== e) {
+      velha.fonte ??= document.createElement('div');
+      while (texto!.firstChild) velha.fonte.append(texto!.firstChild);
+    }
+    if (velha !== e) while (e.fonte!.firstChild) texto!.append(e.fonte!.firstChild);
+    const alvo = hash.length > 1 && hash !== ULTIMA_PAGINA && hash !== CONTINUAR ? hash : '';
+    definirDono(i, historia, alvo);
+    prepararBotoesCorrido();
+    const elemento = alvo ? texto!.querySelector(`#${CSS.escape(alvo.slice(1))}`) : null;
+    if (elemento) elemento.scrollIntoView({ block: 'start' });
+    else if (hash === ULTIMA_PAGINA) scrollTo(0, document.documentElement.scrollHeight);
+    else scrollTo(0, 0);
+    if (!SEM_ANIMACAO.matches) {
+      texto!.animate([{ transform: `translateX(${sentido * 28}px)` }, { transform: 'none' }], { duration: 220, easing: CURVA_DESLIZE });
+    }
+    ligarCorrido();
+    if (e.chave === 'glossario' && alvo) destacarVerbete(alvo.slice(1));
+  }
+
   /** Celular: o texto volta ao fluxo normal e a página rola na vertical. */
   function entrarCorrido() {
-    const manter = paginado ? paginas[atual * colunas]?.firstElementChild : null;
+    const manter = paginado ? mostrada.find((p) => p && p.dataset.entrada === entradas[dono].href)?.firstElementChild : null;
     if (paginado) {
       folheador.terminar();
       pararDeslize();
-      juntar(fonte, faixa);
-      faixa.remove();
-      texto!.append(...fonte.childNodes);
-      paginas = [];
+      for (const e of entradas) if (e.faixa && e.fonte) juntar(e.fonte, e.faixa), e.faixa.remove(), (e.paginas = []), (e.medida = '');
+      vista.remove();
       paginado = false;
+      observador.disconnect();
     }
     corrido = true;
+    medida = '';
     livro!.dataset.corrido = '';
     livro!.dataset.pronto = 'true';
+    const e = entradas[dono];
+    if (e.fonte) while (e.fonte.firstChild) texto!.append(e.fonte.firstChild);
     controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
-    btnAnt.setAttribute('aria-label', `Anterior: ${anteriorTitulo}`);
-    btnProx.setAttribute('aria-label', `Próxima: ${proximaTitulo}`);
-    btnAnt.dataset.borda = btnProx.dataset.borda = 'true';
+    numEsq.textContent = numDir.textContent = '';
+    prepararBotoesCorrido();
     if (manter) requestAnimationFrame(() => manter.scrollIntoView({ block: 'start' }));
     ligarCorrido();
   }
 
   /** Computador e tablet: o conteúdo é distribuído em páginas. */
-  function entrarPaginado(manter: { elemento?: Element } = {}) {
+  async function entrarPaginado(manter: { elemento?: Element } = {}) {
     cicloCorrido?.abort();
     cicloCorrido = null;
+    const vindoDoCorrido = corrido;
     corrido = false;
     delete livro!.dataset.corrido;
     controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = false));
-    while (texto!.firstChild) fonte.append(texto!.firstChild);
-    texto!.append(faixa);
+    const e = entradas[dono];
+    if (vindoDoCorrido || texto!.firstChild) {
+      e.fonte ??= document.createElement('div');
+      while (texto!.firstChild) e.fonte.append(texto!.firstChild);
+    }
+    texto!.append(vista);
     paginado = true;
-    medidasFeitas = '';
-    paginarTudo(manter);
+    medida = '';
+    medir();
+    guardadas = lerContagens();
+    const meu = ++pedido;
+    // Para numerar e montar as duplas, o leitor precisa saber quantas páginas
+    // tem cada entrada: as guardadas valem; as que faltarem são baixadas agora
+    paginarEntrada(e);
+    // só as de antes decidem o número e o lado da página aberta; as de depois são contadas em seguida
+    const faltam = entradas.filter((x) => !x.externa && x.i < e.i && contagemDe(x) === null);
+    if (faltam.length) {
+      const resultados = await Promise.allSettled(faltam.map(carregar));
+      if (meu !== pedido || signal.aborted) return;
+      // sem rede para alguma: ela vira uma página à parte (o roteador do site abre)
+      resultados.forEach((r, j) => {
+        if (r.status === 'rejected') faltam[j].externa = true;
+      });
+      for (const x of faltam) if (!x.externa) paginarEntrada(x);
+    }
+    montar();
+    // Onde abrir: elemento a manter, âncora do endereço, onde parou, ou a primeira página
+    let alvo: Alvo = { entrada: dono };
+    if (manter.elemento) {
+      const id = `livro-manter-${Date.now()}`;
+      manter.elemento.setAttribute('data-marca', id);
+      const k = e.paginas.findIndex((p) => p.querySelector(`[data-marca="${id}"]`));
+      manter.elemento.removeAttribute('data-marca');
+      alvo = { entrada: dono, pagina: Math.max(0, k) };
+    } else if (hashInicial === ULTIMA_PAGINA) {
+      alvo = { entrada: dono, pagina: 'fim' };
+      history.replaceState(history.state, '', location.pathname);
+    } else if (hashInicial === CONTINUAR) {
+      history.replaceState(history.state, '', location.pathname);
+      const p = lerPosicao(e.href);
+      if (p) alvo = { entrada: dono, caractere: p.caractere };
+    } else if (hashInicial.length > 1) {
+      alvo = { entrada: dono, elemento: hashInicial.slice(1) };
+    }
+    atual = resolver(alvo);
+    await garantirVirada(atual);
+    if (meu !== pedido || signal.aborted) return;
+    atual = resolver(alvo);
+    mostrar();
+    definirDono(donoDaVirada(seq, atual), 'replace', location.hash && hashInicial.length > 1 && hashInicial !== ULTIMA_PAGINA && hashInicial !== CONTINUAR ? hashInicial : '');
+    atualizarInterface();
+    leitura = ancora();
+    livro!.dataset.pronto = 'true';
     observador.observe(texto!);
+    if (e.chave === 'glossario' && hashInicial.length > 1) destacarVerbete(hashInicial.slice(1));
+    quandoLivre(() => {
+      if (signal.aborted || !paginado) return;
+      preparadasVizinhas();
+      completarContagens();
+    });
+  }
+
+  /** O livro tem todas as contagens de páginas (numeração e total certos)? */
+  const completo = () => entradas.every((x) => contagemDe(x) !== null);
+
+  /**
+   * Conta as páginas que faltam (as depois da página aberta, na primeira
+   * visita), uma entrada por vez, sem travar a leitura. No fim, numeração e
+   * total ficam certos e as contagens ficam guardadas para a próxima visita.
+   */
+  async function completarContagens() {
+    const faltam = entradas.filter((x) => !x.externa && contagemDe(x) === null);
+    if (!faltam.length) return;
+    const resultados = await Promise.allSettled(faltam.map(carregar));
+    resultados.forEach((r, j) => {
+      if (r.status === 'rejected') faltam[j].externa = true;
+    });
+    for (const x of faltam) {
+      if (signal.aborted || !paginado) return;
+      await new Promise((r) => quandoLivre(() => r(null)));
+      if (signal.aborted || !paginado) return;
+      if (x.externa || contagemDe(x) !== null) continue;
+      paginarEntrada(x);
+      // a sequência acompanha cada contagem nova (um clique pode chegar a qualquer momento)
+      montar();
+      const a = leitura ?? ancora();
+      atual = resolver({ entrada: a.entrada, caractere: a.caractere });
+      if (!folheador.emAndamento()) mostrar();
+      atualizarInterface();
+    }
+    if (signal.aborted || !paginado) return;
+    guardarContagens();
   }
 
   // Girou o aparelho ou mudou a janela de celular para tablet (ou o contrário)
@@ -601,49 +1063,66 @@ export function iniciarLivro() {
   // Primeira diagramação. No livro, espera as fontes (a medida das linhas
   // depende delas); os pesos são pedidos explicitamente, porque o negrito só
   // seria baixado quando aparecesse na tela, e as linhas cresceriam depois.
-  let comecou = false;
-  const comecar = () => {
-    if (signal.aborted || comecou) return;
-    comecou = true;
-    if (CELULAR.matches) {
-      entrarCorrido();
-      // abrir a seção onde parou volta ao mesmo ponto da rolagem
-      const restaurar = hashInicial === CONTINUAR || !hashInicial;
-      if (hashInicial === CONTINUAR) history.replaceState(history.state, '', location.pathname);
-      if (restaurar && rolagemSalva?.caminho === location.pathname) {
-        const y = rolagemSalva.y;
-        const irAte = () => !signal.aborted && scrollTo(0, y);
-        carregarFontes().then(irAte);
-        // navegando pelo site, o roteador leva a página ao topo depois da troca: volta de novo
-        document.addEventListener('astro:page-load', () => requestAnimationFrame(irAte), { once: true, signal });
-      } else if (hashInicial === ULTIMA_PAGINA) {
-        history.replaceState(history.state, '', location.pathname);
-      }
-      // grava só quando a pessoa rolar (gravar agora apagaria a posição antes de voltar a ela)
-      podeGravar = true;
-      abrirCapaSePedido(livro);
-      return;
+  if (CELULAR.matches) {
+    entrarCorrido();
+    // abrir a seção onde parou volta ao mesmo ponto da rolagem
+    const rolagemSalva = lerJson<{ caminho: string; y: number }>(CHAVES.rolagem);
+    const restaurar = hashInicial === CONTINUAR || !hashInicial;
+    if (hashInicial === CONTINUAR || hashInicial === ULTIMA_PAGINA) history.replaceState(history.state, '', location.pathname);
+    if (hashInicial === ULTIMA_PAGINA) requestAnimationFrame(() => scrollTo(0, document.documentElement.scrollHeight));
+    if (restaurar && rolagemSalva?.caminho === location.pathname) {
+      const y = rolagemSalva.y;
+      const irAte = () => !signal.aborted && scrollTo(0, y);
+      carregarFontes().then(irAte);
+      // navegando pelo site, o roteador leva a página ao topo depois da troca: volta de novo
+      document.addEventListener('astro:page-load', () => requestAnimationFrame(irAte), { once: true, signal });
     }
-    carregarFontes().then(() => {
+    // grava só quando a pessoa rolar (gravar agora apagaria a posição antes de voltar a ela)
+    podeGravar = true;
+    abrirCapaSePedido(livro);
+  } else {
+    carregarFontes().then(async () => {
       if (signal.aborted) return;
-      entrarPaginado();
-      irParaHash(false);
+      try {
+        await entrarPaginado();
+      } catch (erro) {
+        desistirDePaginar(erro);
+        return;
+      }
+      if (signal.aborted) return;
       podeGravar = true;
-      if (livro.dataset.parte) gravar(CHAVE_POSICAO, { caminho: location.pathname, caractere: caractereAtual() });
+      gravarAgora();
       abrirCapaSePedido(livro);
     });
-  };
-  comecar();
+  }
+
+  /** Volta ao modo de fluxo normal se a paginação falhar: nunca deixar o leitor em branco. */
+  function desistirDePaginar(erro: unknown) {
+    console.error('Falha ao paginar; a página segue com rolagem.', erro);
+    folheador.terminar();
+    for (const e of entradas) if (e.faixa && e.fonte) juntar(e.fonte, e.faixa);
+    vista.remove();
+    const e = entradas[dono];
+    if (e?.fonte) while (e.fonte.firstChild) texto!.append(e.fonte.firstChild);
+    paginado = false;
+    livro!.dataset.modo = 'rolagem';
+    livro!.dataset.pronto = 'true';
+    controles!.querySelectorAll<HTMLElement>('[data-so-paginado]').forEach((el) => (el.hidden = true));
+    observador.disconnect();
+    abrirCapaSePedido(livro!);
+  }
 
   // Fonte que chegar depois (rede lenta): repagina no mesmo trecho
   document.fonts?.addEventListener(
     'loadingdone',
     () => {
-      if (!signal.aborted && paginado) paginarTudo({ caractere: caractereAtual() });
+      if (signal.aborted || !paginado || !livro.dataset.pronto) return;
+      for (const e of entradas) e.medida = '';
+      repaginarTudo();
     },
     { signal },
   );
 
-  // Deixa a página anterior e a seguinte já baixadas: a troca não espera a rede
-  [anterior, proxima].forEach((href) => href && prefetch(href.split('#')[0]));
+  // Ao sair do leitor (outra página do site), o conteúdo das páginas não fica para trás
+  signal.addEventListener('abort', () => folheador.terminar());
 }

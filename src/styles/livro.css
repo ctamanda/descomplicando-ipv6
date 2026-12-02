@@ -181,17 +181,34 @@
   .js .livro[data-modo='paginado']:not([data-pronto]) .livro__texto {
     visibility: hidden;
   }
+  /* O livro inteiro é uma sequência de páginas (scripts/sequencia.ts). Ficam no
+     documento só as páginas das entradas por perto; aparecem só as da virada
+     atual, cada uma na sua coluna (left definido pelo script). */
   .livro__faixa {
-    display: flex;
-    align-items: flex-start;
+    position: relative;
     height: 100%;
-    will-change: transform;
+  }
+  /* os contêineres das entradas se sobrepõem: só a página visível recebe cliques */
+  .livro__paginas {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .pagina[data-visivel] {
+    pointer-events: auto;
   }
   .pagina {
-    flex: 0 0 auto;
+    position: absolute;
+    top: 0;
+    left: 0;
     display: flow-root;
     overflow: hidden;
     contain: layout paint style;
+    visibility: hidden;
+  }
+  .pagina[data-visivel],
+  .pagina[data-saindo] {
+    visibility: visible;
   }
   /* No alto de cada página, o espaço de cima dos títulos e caixas não conta */
   .pagina > :first-child,
@@ -255,9 +272,10 @@
   .js .livro[data-colunas='1'] .livro__cabeca--dir {
     max-width: calc(100% - 2 * var(--margem));
   }
-  /* Na primeira página não há cabeçalho corrente: o título já está ali embaixo */
-  .livro--abertura .livro__cabeca--esq,
-  .livro--abertura[data-colunas='1'] .livro__cabeca--dir {
+  /* Na primeira página de cada entrada não há cabeçalho corrente: o título já
+     está ali embaixo (o script põe hidden) */
+  .js .livro .livro__cabeca[hidden],
+  .js .livro .livro__num:empty {
     display: none !important;
   }
 
@@ -549,6 +567,7 @@
 .virada__copia {
   position: absolute;
   margin: 0;
+  visibility: visible;
 }
 .virada__sombra {
   position: absolute;

@@ -38,10 +38,3 @@ const temPratica = /\*\*Vamos praticar\*\*/.test(secao.body ?? '');
   </Livro>
 </Base>
 
-<script define:vars={{ id: secao.id }}>
-  document.addEventListener('astro:page-load', () => {
-    try {
-      localStorage.setItem('ipv6:ultima-secao', id);
-    } catch {}
-  });
-</script>

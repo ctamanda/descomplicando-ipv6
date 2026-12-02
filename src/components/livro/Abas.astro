@@ -22,6 +22,7 @@ const secoesDaParte = (chave: string) =>
       class:list={['aba', `aba--${a.tipo}`, { 'aba--atual': a.chave === atual }]}
       href={a.href}
       aria-current={a.chave === atual ? 'true' : undefined}
+      data-aba={a.chave}
       data-aba-secoes={a.tipo === 'parte' ? secoesDaParte(a.chave) : undefined}
     >
       <span class="aba__marca" aria-hidden="true">

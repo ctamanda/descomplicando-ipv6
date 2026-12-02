@@ -1,0 +1,341 @@
+/**
+ * Estilos das páginas do livro que têm partes próprias (sumário, apresentação,
+ * glossário, download e referências). Ficam juntos e valem em todo o leitor:
+ * o leitor contínuo (scripts/livro.ts) mostra qualquer página sem recarregar.
+ * O prefixo ".livro" mantém a mesma força dos antigos estilos com escopo.
+ */
+
+/* ---------- Glossário ---------- */
+.livro .folha--glossario {
+  max-width: 46rem;
+}
+.livro .glossario__intro {
+  margin: 0 0 1.5rem;
+  color: var(--texto-2);
+}
+.livro .glossario__ferramentas {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0;
+  background: var(--pagina);
+  border-bottom: 1px solid var(--linha);
+}
+.livro .glossario__busca input {
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  background: var(--fundo);
+  color: var(--texto);
+  font: inherit;
+}
+.livro .glossario__busca input:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 1px;
+}
+.livro .glossario__letras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  margin-top: 0.6rem;
+}
+.livro .glossario__letras a {
+  min-width: 1.9rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 4px;
+  color: var(--link);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.livro .glossario__letras a:hover {
+  background: var(--mesa);
+}
+.livro .glossario__aviso {
+  margin: 0 0 1rem;
+  color: var(--texto-2);
+  font-size: 0.95rem;
+}
+.livro .glossario__aviso:empty {
+  display: none;
+}
+
+.livro .glossario__grupo {
+  scroll-margin-top: calc(var(--cabecalho) + 7.5rem);
+}
+.livro .glossario__letra {
+  margin: 1.75rem 0 0.25rem;
+  color: var(--numero-decorativo);
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: 1.6rem;
+  scroll-margin-top: calc(var(--cabecalho) + 7.5rem);
+}
+.livro .glossario__grupo dl {
+  margin: 0;
+}
+.livro .verbete {
+  padding: 0.85rem 0.5rem;
+  margin: 0;
+  border-bottom: 1px solid var(--linha);
+  border-radius: 6px;
+  scroll-margin-top: calc(var(--cabecalho) + 7.5rem);
+}
+.livro .verbete.destaque {
+  background: var(--amarelo-fundo);
+  box-shadow: inset 3px 0 0 var(--amarelo);
+}
+.livro .verbete dt {
+  color: var(--titulo);
+  font-weight: 700;
+}
+.livro .verbete__sinonimos {
+  color: var(--texto-2);
+  font-weight: 600;
+}
+.livro .verbete dd {
+  margin: 0.2rem 0 0;
+  color: var(--texto);
+  font-size: 0.97rem;
+}
+.livro .verbete__origem {
+  white-space: nowrap;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+/* ---------- Apresentação (Sobre o manual) ---------- */
+.livro .indice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin: -0.5rem 0 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--linha);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.livro .indice a {
+  text-decoration: none;
+}
+.livro .indice a:hover {
+  text-decoration: underline;
+}
+.livro .prosa--sobre h2:first-child {
+  margin-top: 0.5em;
+}
+
+/* ---------- Referências ---------- */
+/* Recuo deslocado, como em lista de referências impressa */
+.livro .referencias p {
+  padding-left: 1.5em;
+  text-indent: -1.5em;
+  font-size: 0.95em;
+}
+.livro .referencias a {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Download ---------- */
+.livro .download {
+  display: grid;
+  gap: 1rem 2rem;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+.livro .download__capa {
+  width: 6rem;
+  height: auto;
+  border-radius: 2px 6px 6px 2px;
+  box-shadow: var(--sombra-livro);
+}
+.livro .download__texto {
+  margin: 0;
+  color: var(--texto-2);
+}
+@media (min-width: 36rem) {
+  .livro .download {
+    grid-template-columns: auto 1fr;
+  }
+  .livro .download__capa {
+    width: 11rem;
+  }
+}
+
+.livro .download__nota {
+  margin: 0 0 2rem;
+  color: var(--texto-2);
+  font-size: 0.95rem;
+}
+/* A nota vem depois dos botões numa página só; no livro aberto, fica na
+   página da esquerda, embaixo do título (só uma das duas aparece) */
+.livro .download__nota--esq {
+  display: none;
+}
+.livro .download__nota--fim {
+  margin: 1rem 0 0;
+}
+
+.livro .formatos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Livro aberto: "Leve o manual com você" na página da esquerda,
+   PDF e EPUB começam na página da direita */
+@media screen and (min-height: 30rem) {
+  @container principal (min-width: 68rem) {
+    .js .livro .formatos {
+      break-before: column;
+    }
+    .js .livro .download__nota--esq {
+      display: block;
+    }
+    .js .livro .download__nota--fim {
+      display: none;
+    }
+    .js .livro .formato:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+  }
+}
+.livro .formato {
+  display: grid;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--linha);
+}
+.livro .formato__nome {
+  margin: 0 0 0.25rem;
+  color: var(--titulo);
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: 1.3rem;
+}
+.livro .formato p {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: 0.95rem;
+}
+.livro .formato .botao-principal {
+  justify-self: start;
+  white-space: nowrap;
+}
+.livro .formato__tamanho {
+  margin-left: 0.35rem;
+  font-weight: 400;
+}
+@media (min-width: 36rem) {
+  .livro .formato {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+/* ---------- Sumário ---------- */
+.livro .toc__progresso {
+  padding: 0 0 1.25rem;
+  border-bottom: 1px solid var(--linha);
+  margin-bottom: 0.5rem;
+  break-inside: avoid;
+}
+.livro .toc__lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.livro .toc__frente a,
+.livro .toc__apendice a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px dotted var(--linha);
+  color: var(--titulo);
+  font-weight: 700;
+  text-decoration: none;
+  break-inside: avoid;
+}
+.livro .toc__frente span {
+  color: var(--texto-2);
+  font-weight: 400;
+  font-size: 0.9em;
+}
+.livro .toc__frente a:hover,
+.livro .toc__apendice a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.livro .toc__parte {
+  padding: 1.1rem 0 0.4rem;
+}
+.livro .toc__parte-titulo {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--titulo);
+  text-decoration: none;
+  break-after: avoid;
+}
+.livro .toc__parte-titulo:hover .toc__nome {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.livro .toc__num {
+  color: var(--numero-decorativo);
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.livro .toc__nome {
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: 1.2rem;
+}
+.livro .toc__conta {
+  color: var(--texto-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.livro .toc__parte.completa .toc__conta {
+  color: var(--verde-rotulo);
+}
+.livro .toc__parte .barra--mini {
+  margin: 0.35rem 0 0.4rem 2.5rem;
+  break-after: avoid;
+}
+.livro .toc__parte .lista-secoes {
+  margin-left: 2.5rem;
+}
+.livro .toc__grupo {
+  margin: 1.5rem 0 0.25rem;
+  color: var(--texto-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  break-after: avoid;
+}
+.livro .toc__apendice strong {
+  color: var(--titulo);
+}
+.livro .toc__apendice span:last-child {
+  color: var(--texto-2);
+  font-weight: 400;
+}
+.livro .toc__letra {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 4px;
+  background: var(--amarelo-fundo);
+  color: var(--amarelo-rotulo);
+  font-size: 0.85rem;
+  font-weight: 700;
+}

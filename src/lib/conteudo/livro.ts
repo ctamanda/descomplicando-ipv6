@@ -85,5 +85,6 @@ export async function getPaginaDoLivro(chave: string) {
       : { href: CAPA.href, rotulo: 'Fechar o livro', titulo: 'Voltar à capa' }) as Destino,
     /** hrefs na ordem, para o script saber a direção da virada */
     hrefs: ordem.map((p) => p.href),
+    ordem,
   };
 }
