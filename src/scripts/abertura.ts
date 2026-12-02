@@ -11,11 +11,12 @@
  *                  desloca meia página para a direita na mesma animação e com a
  *                  mesma curva, para a dupla terminar centralizada. Por dentro da
  *                  capa aparece a folha de rosto (logo, título e autora).
- *   1000 a 1300 ms O livro aberto da animação termina exatamente no tamanho e na
+ *   1000 a 1340 ms O livro aberto da animação termina exatamente no tamanho e na
  *                  posição da dupla do leitor, que já está montado e paginado
- *                  por baixo desde o clique; o leitor aparece e a cena some num
- *                  fade cruzado de 200 ms. Se o leitor ainda não estiver pronto,
- *                  o livro aberto espera parado.
+ *                  por baixo desde o clique. O texto da folha de rosto some
+ *                  (140 ms, fica o papel) e então o texto do leitor aparece
+ *                  sobre o mesmo papel (200 ms): nunca dois textos juntos. Se o
+ *                  leitor ainda não estiver pronto, o livro aberto espera parado.
  *
  * A cena fica no <html>, fora do <body>: a troca de página do roteador do Astro
  * troca só o <body>, e a cena atravessa a navegação sem piscar. A troca acontece
@@ -71,18 +72,36 @@ function esperarLeitor(): Promise<HTMLElement> {
   });
 }
 
-/** Mostra o leitor (fade de 200 ms) e tira a cena por cima dele, ao mesmo tempo. */
+/** Partes do leitor que têm "tinta" (texto, números, abas): aparecem depois que a folha de rosto some. */
+const TINTA_DO_LEITOR = '.livro__texto, .livro__num, .livro__cabeca, .livro__pilha, .livro__progresso, .abas';
+const T_TINTA_SAI = 140;
+const T_TINTA_ENTRA = 200;
+
+/**
+ * Passa da cena para o leitor em dois tempos, como tinta no papel: primeiro o
+ * texto da folha de rosto some (fica só o papel, na mesma posição das páginas
+ * do leitor); depois o texto do leitor aparece sobre esse papel, enquanto a
+ * cena (já em branco) sai. Nunca há dois textos sobrepostos na tela.
+ */
 function revelar(livro: HTMLElement, cena: HTMLElement) {
   try {
     sessionStorage.removeItem(PEDIDO);
   } catch {}
-  delete document.documentElement.dataset.abrindoCapa;
-  livro.animate([{ opacity: 0 }, { opacity: 1 }], { duration: T_CRUZAR, easing: 'linear' });
-  const sumir = cena.animate([{ opacity: 1 }, { opacity: 0 }], { duration: T_CRUZAR, easing: 'linear', fill: 'forwards' });
-  sumir.finished.then(
-    () => cena.remove(),
-    () => cena.remove(),
-  );
+  const tinta = [...cena.querySelectorAll<HTMLElement>('.abrindo__rosto > *')];
+  const mostrarLeitor = () => {
+    delete document.documentElement.dataset.abrindoCapa;
+    const opcoes: KeyframeAnimationOptions = { duration: T_TINTA_ENTRA, easing: 'linear', fill: 'backwards' };
+    livro.querySelectorAll<HTMLElement>(TINTA_DO_LEITOR).forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], opcoes));
+    const sumir = cena.animate([{ opacity: 1 }, { opacity: 0 }], { duration: T_TINTA_ENTRA, easing: 'linear', fill: 'forwards' });
+    sumir.finished.then(
+      () => cena.remove(),
+      () => cena.remove(),
+    );
+  };
+  // com "reduzir movimento" não há folha de rosto na cena: só o fade
+  if (!tinta.length) return mostrarLeitor();
+  const saidas = tinta.map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: T_TINTA_SAI, easing: 'linear', fill: 'forwards' }));
+  Promise.all(saidas.map((a) => a.finished)).then(mostrarLeitor, mostrarLeitor);
 }
 
 /**

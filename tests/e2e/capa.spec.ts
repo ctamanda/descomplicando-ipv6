@@ -52,13 +52,28 @@ async function amostrar(page: Page) {
         opCena: cena ? Number(getComputedStyle(cena).opacity) : 0,
         leitor: leitor ? caixa(leitor) : null,
         opLeitor: leitor ? Number(getComputedStyle(leitor).opacity) : 0,
+        // tinta visível: texto da folha de rosto (cena) e texto do leitor, já com a opacidade de quem está por fora
+        tintaRosto: (() => {
+          const r = document.querySelector('.abrindo__rosto > *');
+          if (!cena || !r) return 0;
+          let op = 1;
+          for (let el: Element | null = r; el && el !== document.documentElement; el = el.parentElement) op *= Number(getComputedStyle(el).opacity);
+          return op;
+        })(),
+        tintaLeitor: (() => {
+          const t = document.querySelector('[data-livro] [data-texto]');
+          if (!t) return 0;
+          let op = 1;
+          for (let el: Element | null = t; el && el !== document.documentElement; el = el.parentElement) op *= Number(getComputedStyle(el).opacity);
+          return op;
+        })(),
       });
       if (performance.now() - t0 < 3000) requestAnimationFrame(passo);
     };
     requestAnimationFrame(passo);
   });
 }
-type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number };
+type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number; tintaRosto: number; tintaLeitor: number };
 
 test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobre a dupla do leitor', async ({ page }, info) => {
   test.skip(info.project.name.startsWith('iphone'), 'no celular: celular.spec.ts (capa no celular)');
@@ -75,6 +90,8 @@ test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobr
   const com = amostras.filter((a) => a.cena);
   // cerca de 1,3 s, do clique ao leitor
   expect(com.at(-1)!.t - com[0].t).toBeLessThan(1700);
+  // nunca dois textos sobrepostos: a folha de rosto some antes de o texto do leitor aparecer
+  for (const a of amostras) expect(Math.min(a.tintaRosto, a.tintaLeitor), `textos sobrepostos em ${Math.round(a.t)} ms`).toBeLessThan(0.05);
   // nenhum quadro sem nada: ou a cena, ou o leitor, sempre visíveis
   for (const a of amostras.filter((x) => x.t > com[0].t)) expect(a.opCena + a.opLeitor, `quadro em ${Math.round(a.t)} ms`).toBeGreaterThan(0.9);
   // depois de abrir (animações terminadas), o livro da cena não muda mais de posição
