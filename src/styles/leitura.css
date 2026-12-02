@@ -193,32 +193,42 @@
 
 
 /* ======================================================================
-   A abertura do livro (scripts/abertura.ts): pegar o livro, abrir a capa,
-   folhear e o mergulho no manual.
+   A abertura do livro (scripts/abertura.ts). A cena fica no <html>, por cima
+   de tudo, e atravessa a troca de página até o leitor aparecer.
    ====================================================================== */
 .abertura {
   position: fixed;
-  inset: 0;
+  /* sempre além do fim da tela: no celular, um fixo com inset: 0 pode parar
+     acima da área da barra do navegador e deixar uma faixa descoberta */
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(100lvh + 120px);
   z-index: 60;
-  overflow: hidden;
-  cursor: pointer;
-  transform-origin: 50% 50%;
+  pointer-events: none;
 }
+/* Cobre a página inicial abaixo do cabeçalho, na cor do fundo do leitor */
 .abertura__fundo {
   position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 45%, rgb(18 60 107 / 0.35), rgb(6 20 38 / 0.82));
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--mesa);
   opacity: 0;
+  will-change: opacity;
 }
 .abertura__livro {
   position: absolute;
   transform-origin: 0 0;
   perspective: 2600px;
-  /* as medidas internas (cqw) seguem a largura da capa, como na folha de rosto */
+  will-change: transform;
+  /* as medidas internas da folha de rosto (cqw) seguem a largura da página */
   container-type: inline-size;
-  filter: drop-shadow(0 28px 40px rgb(6 20 38 / 0.45));
 }
-.abertura__folha {
+.abertura__rosto {
+  border-radius: 0 6px 6px 0 !important;
+}
+.abertura__capa {
   position: absolute;
   inset: 0;
   transform-origin: left center;
@@ -227,82 +237,24 @@
 }
 .abertura__frente,
 .abertura__verso {
-  position: absolute !important;
+  position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-.abertura__verso {
-  transform: rotateY(180deg);
-  border-radius: 8px 3px 3px 8px !important;
-}
-.abertura__pagina {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2.6cqw;
-  padding: 13cqw 11cqw;
-  overflow: hidden;
-  border-radius: 3px 8px 8px 3px;
-  background: var(--pagina);
-  font-size: 4.2cqw;
-  box-shadow: inset 6cqw 0 6cqw -6cqw rgb(18 60 107 / 0.12);
-}
-.abertura__verso.abertura__pagina {
-  box-shadow: inset -6cqw 0 6cqw -6cqw rgb(18 60 107 / 0.12);
-}
-/* O miolo, por baixo de tudo: com as bordas das folhas à direita */
-.abertura__miolo {
-  box-shadow:
-    1px 0 0 var(--linha),
-    3px 0 0 var(--pagina),
-    4px 0 0 var(--linha),
-    6px 0 0 var(--pagina),
-    7px 0 0 var(--linha);
-}
-.abertura__numero {
-  color: var(--numero-decorativo);
-  font-family: var(--fonte-titulo);
-  font-size: 5em;
-  font-weight: 600;
-  line-height: 0.9;
-}
-.abertura__titulo {
-  margin-bottom: 1.2em;
-  color: var(--titulo);
-  font-family: var(--fonte-titulo);
-  font-size: 1.7em;
-  font-weight: 600;
-  line-height: 1.1;
-}
-.abertura__linha {
+.abertura__frente {
   display: block;
-  flex: none;
-  width: var(--w);
-  height: 0.42em;
-  border-radius: 99px;
-  background: var(--linha);
-}
-.abertura__capa-imagem {
-  display: block;
-  width: 100%;
-  height: 100%;
+  /* "fill": no primeiro quadro, a imagem fica idêntica à capa da página inicial */
   object-fit: fill;
   border-radius: 3px 8px 8px 3px;
+  box-shadow: var(--sombra-livro);
 }
-/* A guarda: o lado de dentro da capa, azul com pontinhos nas cores da logo */
-.abertura__guarda {
-  background:
-    radial-gradient(circle, rgb(242 183 5 / 0.55) 0 1.1px, transparent 1.6px) 0 0 / 7cqw 7cqw,
-    radial-gradient(circle, rgb(47 179 106 / 0.5) 0 1.1px, transparent 1.6px) 3.5cqw 3.5cqw / 7cqw 7cqw,
-    #1a4677;
-  box-shadow: inset -14cqw 0 18cqw -14cqw rgb(0 0 0 / 0.4);
-}
-/* O papel que toma a tela no fim, antes do manual aparecer */
-.abertura__papel {
-  position: absolute;
-  inset: 0;
-  background: var(--mesa);
-  opacity: 0;
+/* O verso da capa é papel: pousa à esquerda como a página esquerda do leitor */
+.abertura__verso {
+  border-radius: 6px 0 0 6px;
+  background: var(--pagina);
+  box-shadow: var(--sombra-livro);
+  transform: rotateY(180deg);
 }

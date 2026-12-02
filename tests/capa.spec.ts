@@ -1,5 +1,5 @@
 /** Capa: centralizada (no computador, ao lado da abertura), abre como um livro e mostra a primeira página. */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { coletarErros, esperarLivro } from './utilitarios';
 
 test('a capa fica no centro da área abaixo do cabeçalho', async ({ page }) => {
@@ -30,22 +30,63 @@ test('a capa fica no centro da área abaixo do cabeçalho', async ({ page }) => 
   expect(Math.abs(folgaCima - folgaBaixo), 'centro vertical (a dica fica embaixo)').toBeLessThanOrEqual(60);
 });
 
-test('ao clicar, a capa abre e aparece a primeira página do livro', async ({ page }) => {
+/** Amostra, a cada quadro, a caixa do livro da cena e a do leitor (e a opacidade de cada um). */
+async function amostrar(page: Page) {
+  await page.evaluate(() => {
+    const t0 = performance.now();
+    const w = window as unknown as { __amostras: object[] };
+    w.__amostras = [];
+    const caixa = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
+    };
+    const passo = () => {
+      const cena = document.querySelector('.abertura');
+      const livroCena = document.querySelector('.abertura__livro');
+      const leitor = document.querySelector('[data-livro]');
+      w.__amostras.push({
+        t: performance.now() - t0,
+        cena: livroCena ? caixa(livroCena) : null,
+        opCena: cena ? Number(getComputedStyle(cena).opacity) : 0,
+        leitor: leitor ? caixa(leitor) : null,
+        opLeitor: leitor ? Number(getComputedStyle(leitor).opacity) : 0,
+      });
+      if (performance.now() - t0 < 3000) requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  });
+}
+type Amostra = { t: number; cena: number[] | null; opCena: number; leitor: number[] | null; opLeitor: number };
+
+test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobre a dupla do leitor', async ({ page }) => {
   const erros = coletarErros(page);
   await page.goto('./');
   await page.waitForLoadState('networkidle');
+  await amostrar(page);
   await page.locator('.capa__frente').click();
-  // a cena da abertura: a capa gira, as folhas passam, a luz sobe
   await expect(page.locator('.abertura')).toHaveCount(1, { timeout: 3_000 });
-  await expect(page.locator('.abertura__capa')).toHaveCount(1);
-  expect(await page.locator('.abertura__folha').count()).toBeGreaterThanOrEqual(4);
-  await page.waitForURL(/\/manual\/$/, { timeout: 8_000 });
+  await page.waitForURL(/\/manual\/$/);
   await expect(page.locator('.abertura')).toHaveCount(0, { timeout: 4_000 });
+  await page.waitForTimeout(3_100);
+  const amostras: Amostra[] = await page.evaluate(() => (window as unknown as { __amostras: Amostra[] }).__amostras);
+  const com = amostras.filter((a) => a.cena);
+  // cerca de 1,3 s, do clique ao leitor
+  expect(com.at(-1)!.t - com[0].t).toBeLessThan(1700);
+  // nenhum quadro sem nada: ou a cena, ou o leitor, sempre visíveis
+  for (const a of amostras.filter((x) => x.t > com[0].t)) expect(a.opCena + a.opLeitor, `quadro em ${Math.round(a.t)} ms`).toBeGreaterThan(0.9);
+  // depois de abrir (1 s), o livro da cena não muda mais de posição
+  const depois = new Set(com.filter((a) => a.t > com[0].t + 1010).map((a) => a.cena!.join(',')));
+  expect(depois.size).toBeLessThanOrEqual(1);
+  // o último quadro da cena coincide com a página do leitor (no computador, a página da direita)
+  const fim = com.at(-1)!;
+  const leitor = fim.leitor!;
+  const duas = page.viewportSize()!.width >= 1024;
+  const pagina = duas ? [leitor[0] + leitor[2] / 2, leitor[1], leitor[2] / 2, leitor[3]] : leitor;
+  for (let i = 0; i < 4; i++) expect(Math.abs(fim.cena![i] - pagina[i]), `coordenada ${i}`).toBeLessThanOrEqual(1);
   await esperarLivro(page);
   await expect(page.locator('html')).not.toHaveAttribute('data-abrindo-capa', '');
   await expect(page.locator('[data-livro]')).toBeVisible();
   await expect(page.locator('.pagina[data-pagina="1"]')).toHaveAttribute('data-visivel', '');
-  await expect(page.locator('.pagina[data-pagina="1"] h1')).toBeVisible();
   // recarregar não passa pela capa de novo
   await page.reload();
   await esperarLivro(page);
@@ -53,22 +94,30 @@ test('ao clicar, a capa abre e aparece a primeira página do livro', async ({ pa
   expect(erros).toEqual([]);
 });
 
-test('com movimento reduzido, o livro aparece aberto direto', async ({ page }) => {
+test('com movimento reduzido, só um fade da capa para o leitor', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
   await page.waitForLoadState('networkidle');
   await page.locator('.capa__frente').click();
+  expect(await page.locator('.abertura__livro').count()).toBe(0);
   await page.waitForURL(/\/manual\/$/);
   await esperarLivro(page);
-  await expect(page.locator('.abertura')).toHaveCount(0);
+  await expect(page.locator('.abertura')).toHaveCount(0, { timeout: 3_000 });
   await expect(page.locator('.pagina[data-pagina="1"]')).toHaveAttribute('data-visivel', '');
 });
 
-test('um clique durante a abertura pula direto para o manual', async ({ page }) => {
+test('"Continuar de onde parei": o livro abre e o leitor aparece na página salva', async ({ page }) => {
+  await page.goto('manual/parte-2/2-2-por-que-o-ipv6-surgiu/');
+  await esperarLivro(page);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(900);
   await page.goto('./');
   await page.waitForLoadState('networkidle');
-  await page.locator('.capa__frente').click();
-  await expect(page.locator('.abertura')).toHaveCount(1);
-  await page.mouse.click(10, 300);
-  await page.waitForURL(/\/manual\/$/, { timeout: 2_000 });
+  await expect(page.locator('[data-continuar]')).toHaveText('Continuar de onde parei');
+  await page.locator('[data-continuar]').click();
+  await page.waitForURL(/2-2-por-que/);
+  await expect(page.locator('.abertura')).toHaveCount(0, { timeout: 4_000 });
+  await esperarLivro(page);
+  const visiveis = await page.locator('.pagina[data-visivel]').evaluateAll((ps) => ps.map((p) => Number((p as HTMLElement).dataset.pagina)));
+  expect(Math.min(...visiveis)).toBeGreaterThan(1);
 });

@@ -6,6 +6,8 @@
  */
 import { Image } from 'astro:assets';
 import '../styles/leitura.css';
+// o CSS do leitor também: a abertura mede onde a página do leitor vai ficar (abertura.ts)
+import '../styles/livro.css';
 import Base from '../layouts/Base.astro';
 import Logo from '../components/ui/Logo.astro';
 import { getSumario } from '../lib/conteudo/manual';
@@ -127,10 +129,14 @@ const etapas = [
 </Base>
 
 <script>
-  import { navigate } from 'astro:transitions/client';
   import { lerLidas } from '../scripts/lidas';
   import { prefetch } from 'astro:prefetch';
   import { abrirLivro } from '../scripts/abertura';
+
+  /** O manual já fica baixado: ao abrir o livro, o leitor é montado sem esperar a rede. */
+  function adiantarLeitor() {
+    document.querySelectorAll<HTMLAnchorElement>('[data-abrir-livro]').forEach((a) => prefetch(a.href.split('#')[0]));
+  }
 
   /** Com progresso salvo, o livro abre "no marcador": onde a pessoa parou. */
   function prepararMarcador() {
@@ -175,11 +181,9 @@ const etapas = [
         e.preventDefault();
         if (abrindo) return;
         abrindo = true;
-        prefetch(link.href.split('#')[0]);
-        // fecha a capa entreaberta pelo mouse e apaga o texto ao lado
+        // fecha a capa entreaberta pelo mouse (efeito de hover) antes de medir
         raiz.classList.add('capa--abrindo');
-        const animou = abrirLivro(frente, () => navigate(link.href));
-        if (!animou) navigate(link.href);
+        abrirLivro(frente, link.href);
       });
     });
   }
@@ -187,6 +191,7 @@ const etapas = [
   document.addEventListener('astro:page-load', () => {
     prepararMarcador();
     prepararAbertura();
+    adiantarLeitor();
   });
 </script>
 
