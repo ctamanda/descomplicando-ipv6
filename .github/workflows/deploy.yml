@@ -45,6 +45,12 @@ jobs:
 
       - run: npm test
 
+      - name: Onde ficam as diferenças visuais (se houver)
+        if: failure()
+        run: |
+          pip install --quiet pillow
+          python3 scripts/diferencas-visuais.py
+
       - name: Guardar o relatório do Playwright
         if: always()
         uses: actions/upload-artifact@v4
