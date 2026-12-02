@@ -91,39 +91,25 @@ const numeroDe = (titulo: string) => titulo.match(/\d+/)?.[0] ?? '•';
 </Base>
 
 <script>
+  import { lerResposta, progressoDosExercicios, respondido, salvarResposta } from '../scripts/memoria';
   const SEM_ANIMACAO = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const CHAVE = (id: string) => `ipv6:exercicio:${id}`;
-
-  function respondido(id: string) {
-    try {
-      return !!localStorage.getItem(CHAVE(id))?.trim();
-    } catch {
-      return false;
-    }
-  }
 
   /** Números da abertura, barras das partes e vistos dos selos. */
   function atualizarProgresso() {
-    let respondidos = 0;
-    let concluidas = 0;
-    document.querySelectorAll<HTMLElement>('[data-parte-ex]').forEach((parte) => {
-      const exercicios = [...parte.querySelectorAll<HTMLElement>('[data-exercicio-id]')];
-      let feitos = 0;
-      exercicios.forEach((ex) => {
-        const ok = respondido(ex.dataset.exercicioId!);
-        ex.classList.toggle('exercicio--respondido', ok);
-        if (ok) feitos++;
-      });
-      respondidos += feitos;
-      if (exercicios.length && feitos === exercicios.length) concluidas++;
-      parte.querySelector<HTMLElement>('[data-barra-parte]')?.style.setProperty('--fracao', String(feitos / Math.max(1, exercicios.length)));
+    const partes = [...document.querySelectorAll<HTMLElement>('[data-parte-ex]')];
+    const ids = partes.map((parte) => [...parte.querySelectorAll<HTMLElement>('[data-exercicio-id]')].map((ex) => ex.dataset.exercicioId!));
+    const progresso = progressoDosExercicios(ids);
+    partes.forEach((parte, i) => {
+      const { feitos, total, fracao } = progresso.porParte[i];
+      parte.querySelectorAll<HTMLElement>('[data-exercicio-id]').forEach((ex) => ex.classList.toggle('exercicio--respondido', respondido(ex.dataset.exercicioId!)));
+      parte.querySelector<HTMLElement>('[data-barra-parte]')?.style.setProperty('--fracao', String(fracao));
       const texto = parte.querySelector('[data-feitos-parte]');
-      if (texto) texto.textContent = `${feitos} de ${exercicios.length} respondidos`;
+      if (texto) texto.textContent = `${feitos} de ${total} respondidos`;
     });
     const total = document.querySelector('[data-total-respondidos]');
-    if (total) total.textContent = String(respondidos);
-    const partes = document.querySelector('[data-partes-concluidas]');
-    if (partes) partes.textContent = String(concluidas);
+    if (total) total.textContent = String(progresso.respondidos);
+    const concluidas = document.querySelector('[data-partes-concluidas]');
+    if (concluidas) concluidas.textContent = String(progresso.concluidas);
   }
 
   /** "Ver resolução": abre com animação de altura e opacidade. */
@@ -195,13 +181,9 @@ const numeroDe = (titulo: string) => titulo.match(/\d+/)?.[0] ?? '•';
     if (gabarito) gabarito.before(caixa);
     else exercicio.append(caixa);
 
-    try {
-      campo.value = localStorage.getItem(CHAVE(id)) ?? '';
-    } catch {}
+    campo.value = lerResposta(id);
     campo.addEventListener('input', () => {
-      try {
-        localStorage.setItem(CHAVE(id), campo.value);
-      } catch {}
+      salvarResposta(id, campo.value);
       atualizarProgresso();
     });
   }

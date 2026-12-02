@@ -1,3 +1,4 @@
+import { gravarTema, temaOposto } from './memoria';
 /** Sumário (lateral fixa ou painel), menu do site e botão de tema. Roda a cada navegação. */
 
 const TELA_COM_LATERAL = window.matchMedia('(min-width: 64rem)');
@@ -102,10 +103,9 @@ export function iniciarTema() {
     botao.setAttribute('aria-label', escuro ? 'Usar modo claro' : 'Usar modo escuro');
   };
   botao.addEventListener('click', () => {
-    raiz.dataset.theme = escuroAgora() ? 'claro' : 'escuro';
-    try {
-      localStorage.setItem('ipv6:tema', raiz.dataset.theme);
-    } catch {}
+    const tema = temaOposto(escuroAgora());
+    raiz.dataset.theme = tema;
+    gravarTema(tema);
     pintar();
   });
   escuroPeloSistema.onchange = pintar;

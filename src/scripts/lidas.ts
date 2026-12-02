@@ -1,28 +1,11 @@
 /** Seções marcadas como lidas, guardadas só neste navegador. */
 import { atualizarSumario } from './sumario';
+import { alternarLida, lerLidas } from './memoria';
 
-const CHAVE = 'ipv6:lidas';
-
-export function lerLidas(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(CHAVE) ?? '[]'));
-  } catch {
-    return new Set();
-  }
-}
-
-function gravar(lidas: Set<string>) {
-  try {
-    localStorage.setItem(CHAVE, JSON.stringify([...lidas]));
-  } catch {
-    /* navegador sem armazenamento: a marcação vale só nesta visita */
-  }
-}
+export { lerLidas };
 
 function alternar(id: string) {
-  const lidas = lerLidas();
-  lidas.has(id) ? lidas.delete(id) : lidas.add(id);
-  gravar(lidas);
+  alternarLida(id);
   pintarBotoes();
   atualizarSumario();
 }

@@ -254,7 +254,10 @@ export function paginar(fonte: HTMLElement, faixa: HTMLElement, medidas: Medidas
     for (const n of el.childNodes) {
       if (n === ignorar || ehEspaco(n) || n.nodeType === Node.COMMENT_NODE) continue;
       if (!ehElemento(n)) return true;
-      if (getComputedStyle(n).display === 'none') continue;
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none') continue;
+      // posicionado por cima do conteúdo (ex.: botão "marcar como lida" do item): não conta sozinho
+      if (cs.position === 'absolute' || cs.position === 'fixed') continue;
       if (n.matches(PRESOS_AO_SEGUINTE)) continue;
       if (n.contains(ignorar) && !significativo(n, ignorar)) continue;
       if (originais.includes(n) || n.hasAttribute('data-cont')) {

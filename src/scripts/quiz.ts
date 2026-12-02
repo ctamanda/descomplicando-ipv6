@@ -1,19 +1,8 @@
+import { CONFIG, PONTOS_POR_ACERTO, chaveRecorde as chave, embaralhar, montarRodada, pontuar, relogio as calcularRelogio, resultado, titulo, type Dificuldade, type Questao, type Rodada } from './quiz-regras';
 import { faixa, melhor, salvarTentativa, tentativasDoNivel, limparProgresso, type Tentativa } from './quiz-progresso';
 
-type Questao = {
-  id: string; parte: number; parteTitulo: string; nivel: string; secao: string; secaoTitulo: string; href: string;
-  enunciado: string; alternativas: string[]; correta: number; explicacao: string;
-};
 type Dados = { questoes: Questao[]; urlQuiz: string };
-type Dificuldade = 'facil' | 'medio' | 'dificil';
-type Rodada = { questao: Questao; ordem: number[]; escolhida: number | null; tempoMs: number };
-const CONFIG: Record<Dificuldade, { nome: string; total: number; segundos: number; niveis: string[] }> = {
-  facil: { nome: 'Fácil', total: 10, segundos: 45, niveis: ['basico'] },
-  medio: { nome: 'Médio', total: 15, segundos: 30, niveis: ['basico', 'intermediario'] },
-  dificil: { nome: 'Difícil', total: 20, segundos: 20, niveis: ['basico', 'intermediario', 'avancado'] },
-};
 const LETRAS = 'ABCDEF';
-const PONTOS_POR_ACERTO = 100;
 const SEM_ANIMACAO = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Ícone geométrico de cada alternativa (triângulo, losango, círculo, quadrado). */
 const FORMAS = [
@@ -25,13 +14,6 @@ const FORMAS = [
 const ICONE_CERTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1f8a4d"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICONE_ERRADO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#a8251b"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const ICONE_SEQUENCIA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg>';
-
-/** Mensagem conforme o desempenho. */
-function titulo(pct: number) {
-  if (pct > 80) return 'Mandou bem!';
-  if (pct >= 50) return 'Quase lá!';
-  return 'Bora revisar?';
-}
 
 /** Confete leve, feito com elementos e CSS (quiz.css), só acima de 80%. */
 function confete(alvo: HTMLElement) {
@@ -70,27 +52,7 @@ function contar(el: HTMLElement, ate: number, duracao = 900) {
   requestAnimationFrame(passo);
 }
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const embaralhar = <T,>(lista: T[]) => {
-  const a = [...lista];
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-};
-const chave = (modo: 'quiz' | 'desafio', dificuldade?: Dificuldade) => modo === 'quiz' ? 'quiz' : `desafio-${dificuldade}`;
 const inicializados = new WeakSet<HTMLElement>();
-
-function sortear(questoes: Questao[], total: number, niveis?: string[], metadeAvancado = false) {
-  const banco = niveis ? questoes.filter((q) => niveis.includes(q.nivel)) : questoes;
-  const porParte = new Map<number, Questao[]>();
-  for (const q of banco) porParte.set(q.parte, [...(porParte.get(q.parte) ?? []), q]);
-  if (metadeAvancado) {
-    const avancadas = embaralhar(banco.filter((q) => q.nivel === 'avancado')).slice(0, Math.ceil(total / 2));
-    const restantes = embaralhar(banco.filter((q) => !avancadas.includes(q))).slice(0, total - avancadas.length);
-    return embaralhar([...avancadas, ...restantes]).slice(0, Math.min(total, banco.length));
-  }
-  const escolhidas = [...porParte.values()].map((grupo) => embaralhar(grupo)[0]);
-  return embaralhar([...escolhidas, ...embaralhar(banco.filter((q) => !escolhidas.includes(q)))])
-    .slice(0, Math.min(total, banco.length));
-}
 
 export function iniciarQuiz() {
   document.querySelectorAll<HTMLElement>('[data-quiz]').forEach((raiz) => iniciarQuizRaiz(raiz));
@@ -197,9 +159,7 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
     modo = novoModo;
     if (modo === 'quiz') dificuldade = undefined;
     if (modo === 'desafio' && !dificuldade) dificuldade = 'facil';
-    const c = dificuldade ? CONFIG[dificuldade] : { total: 15, segundos: 0 };
-    rodada = sortear(dados.questoes, c.total, modo === 'desafio' ? CONFIG[dificuldade!].niveis : undefined, dificuldade === 'dificil')
-      .map((q) => ({ questao: q, ordem: embaralhar(q.alternativas.map((_, i) => i)), escolhida: null, tempoMs: 0 }));
+    rodada = montarRodada(dados.questoes, modo === 'desafio' ? dificuldade : undefined);
     atual = 0; totalTempo = 0; encerrado = false; pontos = 0; sequencia = 0;
     pintarPlacar();
     cronometro.hidden = modo !== 'desafio';
@@ -207,15 +167,12 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
   }
   function pararRelogio() { clearInterval(relogio); relogio = 0; }
   function pintarRelogio() {
-    const limite = CONFIG[dificuldade!].segundos * 1000;
-    const restante = Math.max(0, limite - (performance.now() - inicio));
-    const s = Math.ceil(restante / 1000);
-    segundos.textContent = String(s);
-    anel.style.strokeDashoffset = String(circunferencia * (1 - restante / limite));
-    cronometro.setAttribute('aria-label', `Tempo restante: ${s} segundos de ${CONFIG[dificuldade!].segundos}`);
-    // nos últimos 5 segundos o anel fica amarelo e, no fim, vermelho
-    cronometro.dataset.faixa = restante <= 2500 ? 'vermelho' : restante <= 5000 ? 'amarelo' : 'azul';
-    if (restante <= 0) responder(-1);
+    const r = calcularRelogio(CONFIG[dificuldade!].segundos, performance.now() - inicio);
+    segundos.textContent = String(r.segundos);
+    anel.style.strokeDashoffset = String(circunferencia * (1 - r.fracao));
+    cronometro.setAttribute('aria-label', `Tempo restante: ${r.segundos} segundos de ${CONFIG[dificuldade!].segundos}`);
+    cronometro.dataset.faixa = r.faixa;
+    if (r.esgotado) responder(-1);
   }
   function mostrarQuestao() {
     const item = rodada[atual];
@@ -251,12 +208,7 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
       else if (n === original) b.classList.add('alternativa--errada');
       if (original === -1 && n !== item.questao.correta) b.classList.add('alternativa--esgotada');
     });
-    if (certo) {
-      pontos += PONTOS_POR_ACERTO;
-      sequencia++;
-    } else {
-      sequencia = 0;
-    }
+    ({ pontos, sequencia } = pontuar({ pontos, sequencia }, certo));
     pintarPlacar(certo);
     const veredito = certo
       ? `<p class="quiz__veredito">${ICONE_CERTO}Certo!</p><span class="quiz__mais" aria-hidden="true">+${PONTOS_POR_ACERTO}</span>`
@@ -283,10 +235,7 @@ function iniciarQuizRaiz(raiz: HTMLElement) {
 
   function mostrarResultado() {
     pararRelogio();
-    const total = rodada.length;
-    const acertos = rodada.filter((r) => r.escolhida === r.questao.correta).length;
-    const semResposta = rodada.filter((r) => r.escolhida === -1 || r.escolhida === null).length;
-    const pct = Math.round(acertos / total * 100);
+    const { total, acertos, semResposta, pct } = resultado(rodada);
     const f = faixa(pct);
     const erros = rodada.filter((r) => r.escolhida !== r.questao.correta);
     const partes = new Map<number, Map<string, { q: Questao; items: Rodada[] }>>();
