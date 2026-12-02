@@ -28,6 +28,7 @@
  * pedido (sessionStorage) vale uma vez só.
  */
 import { navigate } from 'astro:transitions/client';
+import { animarAbrir, montarLivro } from './celular';
 
 export const PEDIDO = 'ipv6:abrir-capa';
 // tempos do protótipo (versão A)
@@ -49,7 +50,7 @@ type Caixa = { x: number; y: number; w: number; h: number };
  * (livro.css), medido na hora do clique. Devolve a caixa do livro (a dupla, no
  * computador), a da página da direita e se o leitor mostra duas páginas.
  */
-function medirLeitor(): { livro: Caixa; pagina: Caixa; dupla: boolean } {
+function medirLeitor(): { livro: Caixa; pagina: Caixa; dupla: boolean; area: Caixa } {
   const cabecalho = document.querySelector('.cabecalho')?.getBoundingClientRect().bottom ?? 0;
   const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
@@ -62,6 +63,8 @@ function medirLeitor(): { livro: Caixa; pagina: Caixa; dupla: boolean } {
   document.body.append(esqueleto);
   let livro: Caixa;
   let pagina: Caixa;
+  // a tela de leitura: do cabeçalho até a barra inferior
+  const area: Caixa = { x: 0, y: cabecalho, w: vw, h: vh - cabecalho - esqueleto.querySelector('.controles')!.getBoundingClientRect().height };
   if (corrido) {
     // celular: leitura corrida, a página vai do cabeçalho até a barra inferior
     const barra = esqueleto.querySelector('.controles')!.getBoundingClientRect().height;
@@ -72,7 +75,7 @@ function medirLeitor(): { livro: Caixa; pagina: Caixa; dupla: boolean } {
     pagina = dupla ? { x: r.left + r.width / 2, y: r.top, w: r.width / 2, h: r.height } : livro;
   }
   esqueleto.remove();
-  return { livro, pagina, dupla };
+  return { livro, pagina, dupla, area };
 }
 
 /** Espera o leitor avisar que está montado e paginado (livro.ts, evento "livro:pronto"). */
@@ -170,7 +173,9 @@ export function abrirLivro(capa: HTMLElement, href: string) {
 
   performance.mark('capa:clique');
   const inicio = capa.getBoundingClientRect();
-  const { livro: caixa, pagina, dupla } = medirLeitor();
+  const { livro: caixa, pagina, dupla, area } = medirLeitor();
+  // celular e tablet (uma página por vez): a abertura do celular (scripts/celular.ts)
+  if (!dupla) return abrirNoCelular(capa, href, cena, fundo, pronto, area, pagina, inicio);
   const celular = !dupla && caixa === pagina;
   // posição da página da direita (onde fica o livro fechado) dentro da dupla
   const lx = pagina.x - caixa.x;
@@ -342,3 +347,53 @@ export function abrirLivro(capa: HTMLElement, href: string) {
     });
   });
 }
+
+/**
+ * Celular e tablet: a capa vai ao centro em miniatura, o livro abre em duas
+ * páginas e folheia até o meio, e um zoom na página da direita a leva até a
+ * tela do leitor (scripts/celular.ts). Se o leitor não estiver pronto quando a
+ * capa for abrir, o livro espera fechado.
+ */
+function abrirNoCelular(capa: HTMLElement, href: string, cena: HTMLElement, fundo: HTMLElement, pronto: Promise<HTMLElement>, area: Caixa, pagina: Caixa, inicio: DOMRect) {
+  cena.classList.add('abrindo--celular');
+  const img = capa.querySelector<HTMLImageElement>('img')!;
+  const l = montarLivro(cena, area, pagina, img.currentSrc || img.src, M_CELULAR, 'contracapa');
+  // quem anda agora é a capa da cena: o livro fechado da página inicial some
+  (capa.parentElement ?? capa).style.visibility = 'hidden';
+  const anim = animarAbrir(l, { x: inicio.left, y: inicio.top, w: inicio.width, h: inicio.height });
+  // a página inicial some (o fundo da mesa cobre); o leitor é montado por baixo
+  fundo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'linear', fill: 'forwards' });
+  window.setTimeout(() => irParaOLeitor(href), 260);
+  let leitorPronto = false;
+  pronto.then((leitor) => {
+    // dois quadros: a leitura corrida volta ao ponto onde a pessoa parou ("Continuar")
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        leitorPronto = true;
+        performance.mark('capa:abre');
+        l.base.append(copiaDoLeitor(leitor, { x: pagina.x, y: pagina.y, w: 0, h: 0 }));
+        if (cena.dataset.esperando) {
+          delete cena.dataset.esperando;
+          cena.getAnimations({ subtree: true }).forEach((a) => a.play());
+        }
+      }),
+    );
+  });
+  window.setTimeout(() => {
+    if (leitorPronto) return;
+    cena.dataset.esperando = 'sim';
+    cena.getAnimations({ subtree: true }).forEach((a) => a.pause());
+  }, 370);
+  anim.finished.then(() =>
+    requestAnimationFrame(() => {
+      performance.mark('capa:fim');
+      terminar(cena);
+      // a barra inferior aparece com um fade curto
+      document.querySelectorAll<HTMLElement>('[data-controles]').forEach((el) => {
+        const a = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+        a.finished.then(() => a.cancel(), () => {});
+      });
+    }),
+  );
+}
+const M_CELULAR = 5;

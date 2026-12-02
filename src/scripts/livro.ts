@@ -34,7 +34,7 @@ import { CHAVES, gravarJson, gravarPosicao, gravarUltimaSecao, lerJson, lerPosic
 import { iniciarLidas } from './lidas';
 import { atualizarSumario, mostrarAtualNaLateral } from './sumario';
 import { destacarVerbete, ligarGlossario } from './glossario';
-import { fecharNoComputador, ligarFechar } from './fechar';
+import { fecharNoCelular, fecharNoComputador, ligarFechar } from './fechar';
 
 const COMPUTADOR = window.matchMedia('(min-width: 64rem)');
 /** Celular: leitura corrida (mesmo critério de livro.css). */
@@ -194,8 +194,9 @@ export function iniciarLivro() {
     navegando = true;
     document.dispatchEvent(new CustomEvent('livro:virada'));
     // para a página inicial: o livro fecha e volta para a capa (scripts/fechar.ts)
-    if (caminho(href) === inicio && COMPUTADOR.matches) {
-      fecharNoComputador(livro!, inicio, livro!.dataset.modo === 'paginado' && !livro!.hasAttribute('data-corrido'));
+    if (caminho(href) === inicio) {
+      if (COMPUTADOR.matches) fecharNoComputador(livro!, inicio, livro!.dataset.modo === 'paginado' && !livro!.hasAttribute('data-corrido'));
+      else fecharNoCelular(livro!);
       return;
     }
     if (!corrido && !SEM_ANIMACAO.matches) {

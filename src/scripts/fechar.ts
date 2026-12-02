@@ -20,6 +20,7 @@
  * só transform e opacity; sem filter. Com "reduzir movimento", só um fade.
  */
 import { navigate } from 'astro:transitions/client';
+import { animarFechar, montarLivro } from './celular';
 
 const CURVA_FOLHA = 'cubic-bezier(0.6, 0, 0.3, 1)';
 const CURVA_IR = 'cubic-bezier(0.45, 0, 0.2, 1)';
@@ -218,6 +219,40 @@ export function fecharNoComputador(livro: HTMLElement, href: string, dupla: bool
     const fim = () => requestAnimationFrame(() => terminar(cena));
     Promise.all([ir.finished, aparecer.finished, fechar.finished]).then(fim, fim);
   });
+}
+
+/**
+ * Celular e tablet: o caminho inverso da abertura do celular. Zoom para fora
+ * até a miniatura aberta, a metade esquerda fecha por cima com a capa por fora
+ * e o livro fechado volta para o lugar da capa (cerca de 1 s).
+ */
+export function fecharNoCelular(livro: HTMLElement) {
+  if (fechando) return;
+  fechando = true;
+  const href = new URL(JSON.parse(document.getElementById('ordem-livro')?.textContent ?? '["/"]')[0], location.href).pathname;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return fecharSemMovimento(href);
+  const cabecalho = document.querySelector('.cabecalho')?.getBoundingClientRect().bottom ?? 0;
+  const barra = document.querySelector('[data-controles]')?.getBoundingClientRect().top ?? innerHeight;
+  const area: Caixa = { x: 0, y: cabecalho, w: document.documentElement.clientWidth, h: barra - cabecalho };
+  // a página: a tela de leitura (leitura corrida, Exercícios, Quiz) ou a página do livro (tablet)
+  const visivel = livro.querySelector('.pagina[data-visivel]');
+  const pagina = visivel && livro.dataset.colunas === '1' && !livro.hasAttribute('data-corrido') ? caixaDe(livro) : area;
+  const { cena, fundo } = criarCena();
+  cena.classList.add('abrindo--celular');
+  // o fundo cobre a tela de uma vez (o livro animado está por cima, igual ao leitor);
+  // a barra inferior some com um fade de 150 ms, como no computador
+  fundo.style.opacity = '1';
+  document.querySelectorAll<HTMLElement>('[data-controles]').forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out', fill: 'forwards' }));
+  const l = montarLivro(cena, area, pagina, livro.dataset.imagemCapa ?? '', 0, 'rosto');
+  l.base.append(copiaDoLivro(livro, pagina));
+  // a cópia do leitor continua com os estilos dele depois da troca de página
+  document.head.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => cena.prepend(el.cloneNode(true)));
+  // a troca para a página inicial só começa com a capa quase fechada (ela cobre a
+  // cópia do leitor): a troca não trava o zoom para fora
+  const capa = new Promise<Caixa>((resolver) => window.setTimeout(() => irParaACapa(href).then(resolver), 700));
+  animarFechar(l, capa).then(() => requestAnimationFrame(() => terminar(cena)));
+  // o texto da página inicial aparece com um fade
+  capa.then(() => fundo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, easing: 'ease-out', fill: 'forwards' }));
 }
 
 /** Liga o fechar: links para a página inicial (logo, sumário, menu) fecham o livro em vez de pular. */

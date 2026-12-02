@@ -235,7 +235,7 @@ test.describe('capa no celular', () => {
     });
   }
 
-  test('ao tocar, o livro abre na própria página inicial e revela a leitura; recarregar não repete', async ({ page }) => {
+  test('ao tocar, o livro abre no centro da tela e termina na leitura; recarregar não repete', async ({ page }) => {
     const erros = coletarErros(page);
     await page.setViewportSize(EM_PE);
     await page.goto('./');
@@ -244,9 +244,8 @@ test.describe('capa no celular', () => {
     expect(await page.locator('.capa__frente').evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-tap-highlight-color'))).toBe('rgba(0, 0, 0, 0)');
     await page.locator('.capa__frente').click();
     await expect(page.locator('.abrindo')).toHaveCount(1, { timeout: 3_000 });
-    // o livro aberto (duas páginas) cabe na tela
-    const livro = (await page.locator('.abrindo__livro').boundingBox())!;
-    expect(livro.x).toBeGreaterThanOrEqual(0);
+    // as folhas do livro cabem na tela
+    for (const folha of await page.locator('.celular__livro .abrindo__folha').all()) expect((await folha.boundingBox())!.x).toBeGreaterThanOrEqual(0);
     // só transform e opacity
     const animadas = await page.evaluate(() =>
       document.getAnimations().flatMap((a) => ((a.effect as KeyframeEffect).getKeyframes?.() ?? []).flatMap((k) => Object.keys(k))),
