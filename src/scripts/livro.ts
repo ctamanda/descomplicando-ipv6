@@ -453,8 +453,40 @@ export function iniciarLivro() {
       return p;
     });
     livro!.dataset.virada = String(atual);
+    mostrarAvisoDeReferencias(casas);
     // botões "Marcar como lida" e marcadores das listas das páginas que entraram na tela
     iniciarLidas();
+  }
+
+  /**
+   * Na página em branco logo antes das Referências (quando o Apêndice D acaba
+   * numa página da esquerda), um aviso: "Na próxima página: Referências".
+   * Não é link: a pessoa vira a página normalmente.
+   */
+  let aviso: HTMLElement | null = null;
+  function mostrarAvisoDeReferencias(casas: number[]) {
+    const col = casas.findIndex((c) => {
+      if (c < 0 || !seq.brancas.has(c)) return false;
+      const proxima = seq.dono[c + 1];
+      return proxima >= 0 && entradas[proxima].chave === 'referencias';
+    });
+    if (col < 0) {
+      if (aviso) aviso.hidden = true;
+      return;
+    }
+    if (!aviso) {
+      aviso = document.createElement('div');
+      aviso.className = 'aviso-proxima';
+      aviso.dataset.avisoProxima = '';
+      aviso.innerHTML = `<p class="aviso-proxima__rotulo">Na próxima página</p><p class="aviso-proxima__titulo">Referências</p><p class="aviso-proxima__texto">Os livros, artigos e RFCs usados para escrever este manual.</p><span class="aviso-proxima__seta" aria-hidden="true"><svg viewBox="0 0 32 16" width="32" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h26M21 2l7 6-7 6"/></svg></span>`;
+    }
+    if (aviso.parentElement !== texto) texto!.append(aviso);
+    Object.assign(aviso.style, { left: `${col * (largura + vao)}px`, width: `${largura}px`, height: `${altura}px` });
+    const novo = aviso.hidden || !aviso.isConnected || aviso.dataset.casa !== String(casas[col]);
+    aviso.hidden = false;
+    aviso.dataset.casa = String(casas[col]);
+    // ao chegar nessa página, o aviso aparece com um fade curto
+    if (novo) aviso.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
   }
 
   function atualizarInterface() {
@@ -982,6 +1014,7 @@ export function iniciarLivro() {
     }
     corrido = true;
     medida = '';
+    if (aviso) aviso.hidden = true;
     livro!.dataset.corrido = '';
     livro!.dataset.pronto = 'true';
     const e = entradas[dono];
