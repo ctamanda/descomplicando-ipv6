@@ -601,7 +601,16 @@ export function iniciarLivro() {
     atual = para;
     if (folhear && distancia > 1 && !SEM_ANIMACAO.matches) {
       pararDeslize();
-      const duplas = [antes, ...caminho.map((v) => casasDaVirada(seq, v).map(paginaDaCasa))];
+      // nenhuma folha vazia: cada dupla do meio do caminho é uma com as duas páginas
+      // prontas (a própria ou a vizinha mais próxima); se nenhuma estiver, ela sai do caminho
+      const cheia = (v: number) => v > Math.min(de, para) && v < Math.max(de, para) && casasDaVirada(seq, v).every((c) => paginaDaCasa(c));
+      const meio: number[] = [];
+      for (const v of caminho.slice(0, -1)) {
+        const achada = [0, 1, -1, 2, -2, 3, -3].map((d) => v + d).find((w) => cheia(w) && !meio.includes(w));
+        if (achada !== undefined) meio.push(achada);
+      }
+      meio.sort((a, b) => (para > de ? a - b : b - a));
+      const duplas = [antes, ...[...meio, para].map((v) => casasDaVirada(seq, v).map(paginaDaCasa))];
       folheador.folhear(duplas, para > de, mostrar);
     } else if (folhear && distancia > 0 && !SEM_ANIMACAO.matches && colunas === 2) {
       pararDeslize();
