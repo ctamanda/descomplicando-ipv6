@@ -240,9 +240,9 @@ test.describe('capa no celular', () => {
     await page.goto('./');
     await page.waitForLoadState('networkidle');
     await page.locator('.capa__frente').click();
-    await expect(page.locator('.abertura')).toHaveCount(1, { timeout: 3_000 });
+    await expect(page.locator('.abrindo')).toHaveCount(1, { timeout: 3_000 });
     // o livro aberto (duas páginas) cabe na tela
-    const livro = (await page.locator('.abertura__livro').boundingBox())!;
+    const livro = (await page.locator('.abrindo__livro').boundingBox())!;
     expect(livro.x).toBeGreaterThanOrEqual(0);
     // só transform e opacity
     const animadas = await page.evaluate(() =>
@@ -255,7 +255,7 @@ test.describe('capa no celular', () => {
     await expect(page.locator('.cabecalho')).toBeVisible();
     await page.reload();
     await esperarLivro(page);
-    await expect(page.locator('.abertura')).toHaveCount(0);
+    await expect(page.locator('.abrindo')).toHaveCount(0);
     expect(erros).toEqual([]);
   });
 });

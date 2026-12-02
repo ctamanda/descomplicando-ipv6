@@ -203,3 +203,131 @@ export async function irParaSecao(page: Page, url: string) {
   await esperarLivro(page);
   await expect(page.locator('[data-livro]')).toHaveAttribute('data-pronto', 'true');
 }
+
+export type Tela = {
+  modo: string;
+  problemas: string[];
+  paginas: number[];
+  total: number;
+  status: string;
+  numeros: string[];
+};
+
+/**
+ * Confere a tela do leitor como a pessoa vê agora, em qualquer modo:
+ *  - nenhum bloco de texto, título ou figura sobreposto a outro;
+ *  - nada fora da sua página (paginado) nem além da largura da tela;
+ *  - nenhuma página visível vazia;
+ *  - conteúdo do livro sem invadir o cabeçalho, as abas e a barra inferior.
+ */
+export function verificarTela(page: Page): Promise<Tela> {
+  return page.evaluate(() => {
+    const problemas: string[] = [];
+    const livro = document.querySelector<HTMLElement>('[data-livro]');
+    const modo = livro?.dataset.modo ?? 'sem-livro';
+    const area = document.querySelector<HTMLElement>('[data-texto]');
+    const TOL = 2;
+    const vw = document.documentElement.clientWidth;
+    const nome = (el: Element) => {
+      const c = typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '';
+      return `${el.tagName.toLowerCase()}${c} "${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30)}"`;
+    };
+    const oculto = (el: Element): boolean => {
+      if (el.closest('.visualmente-oculto, [hidden], [data-folga]')) return true;
+      const d = el.closest('details:not([open])');
+      if (d && !el.closest('summary')) return true;
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return true;
+      }
+      return false;
+    };
+    const rolavel = (el: Element, ate: Element) => {
+      for (let a = el.parentElement; a && a !== ate; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && a.scrollWidth > a.clientWidth + 1) return a;
+      }
+      return null;
+    };
+    const visivelNaTela = (r: DOMRect) => r.bottom > 0 && r.top < innerHeight && r.width > 0 && r.height > 0;
+
+    // Blocos: elementos de bloco com texto próprio, imagens e figuras
+    const blocos = (raiz: Element) => {
+      const lista: { el: Element; r: DOMRect }[] = [];
+      for (const el of raiz.querySelectorAll('*')) {
+        if (oculto(el)) continue;
+        const cs = getComputedStyle(el);
+        const midia = /^(IMG|SVG|CANVAS|VIDEO)$/i.test(el.tagName) && !el.closest('button, a, summary, .marcador');
+        const textoProprio = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+        if (!midia && (cs.display.startsWith('inline') || !textoProprio)) continue;
+        if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        // a caixa de texto: só as linhas (o bloco pode ser mais largo que o texto)
+        lista.push({ el, r });
+      }
+      return lista;
+    };
+    const sobrepostos = (lista: { el: Element; r: DOMRect }[], onde: string) => {
+      for (let i = 0; i < lista.length; i++) {
+        for (let j = i + 1; j < lista.length; j++) {
+          const a = lista[i], b = lista[j];
+          if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+          const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+          if (w > TOL && h > TOL) problemas.push(`${onde}: ${nome(a.el)} sobreposto a ${nome(b.el)}`);
+        }
+      }
+    };
+
+    const paginas = [...document.querySelectorAll<HTMLElement>('.pagina[data-visivel]')];
+    if (modo === 'paginado' && area) {
+      const ar = area.getBoundingClientRect();
+      for (const p of paginas) {
+        const pr = p.getBoundingClientRect();
+        const onde = `pág. ${p.dataset.pagina}`;
+        if (pr.top < ar.top - TOL || pr.bottom > ar.bottom + TOL || pr.left < ar.left - TOL || pr.right > ar.right + TOL) problemas.push(`${onde} fora da área de leitura`);
+        const lista = blocos(p);
+        if (!lista.length) problemas.push(`${onde} vazia`);
+        for (const { el, r } of lista) {
+          const c = rolavel(el, p)?.getBoundingClientRect() ?? r;
+          if (c.top < pr.top - TOL || c.bottom > pr.bottom + TOL || c.left < pr.left - TOL || c.right > pr.right + TOL)
+            problemas.push(`${onde}: ${nome(el)} cortado (${Math.round(c.top - pr.top)}..${Math.round(c.bottom - pr.top)} de ${Math.round(pr.height)})`);
+        }
+        sobrepostos(lista, onde);
+      }
+    } else if (area) {
+      const lista = blocos(area).filter((b) => visivelNaTela(b.r));
+      if (!lista.length) problemas.push('tela sem conteúdo');
+      for (const { el, r } of lista) {
+        const c = rolavel(el, area)?.getBoundingClientRect() ?? r;
+        if (c.left < -TOL || c.right > vw + TOL) problemas.push(`${nome(el)} passa da largura da tela (${Math.round(c.left)}..${Math.round(c.right)} de ${vw})`);
+      }
+      sobrepostos(lista, 'tela');
+    }
+    if (document.documentElement.scrollWidth > vw + 1) problemas.push(`rolagem lateral: ${document.documentElement.scrollWidth} > ${vw}`);
+
+    // Conteúdo do livro sem invadir as partes fixas da tela
+    if (area) {
+      const fixos = ['.cabecalho', '.controles', '.abas'].map((s) => document.querySelector(s)).filter((e): e is Element => !!e && !oculto(e));
+      const conteudo = blocos(area).filter((b) => visivelNaTela(b.r) && (modo !== 'paginado' || b.el.closest('.pagina[data-visivel]')));
+      for (const f of fixos) {
+        const fr = f.getBoundingClientRect();
+        for (const { el, r } of conteudo) {
+          const w = Math.min(r.right, fr.right) - Math.max(r.left, fr.left);
+          const h = Math.min(r.bottom, fr.bottom) - Math.max(r.top, fr.top);
+          // no modo corrido o texto passa por baixo do cabeçalho e da barra ao rolar: conta só o que é fixo dentro do livro
+          if (w > TOL && h > TOL && (modo === 'paginado' || getComputedStyle(el).position === 'fixed')) problemas.push(`${nome(el)} invade ${nome(f).split(' ')[0]}`);
+        }
+      }
+    }
+    return {
+      modo,
+      problemas,
+      paginas: paginas.map((p) => Number(p.dataset.pagina)),
+      total: document.querySelectorAll('.pagina').length,
+      status: document.querySelector('[data-status-paginas]')?.textContent?.trim() ?? '',
+      numeros: [...document.querySelectorAll<HTMLElement>('[data-num-esq], [data-num-dir]')].filter((n) => !oculto(n)).map((n) => n.textContent!.trim()),
+    };
+  });
+}

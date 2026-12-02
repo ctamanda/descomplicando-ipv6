@@ -116,10 +116,10 @@ export function abrirLivro(capa: HTMLElement, href: string) {
 
   // A cena, no <html>: o fundo (cor do fundo do leitor) cobre a página inicial abaixo do cabeçalho
   const cena = document.createElement('div');
-  cena.className = 'abertura';
+  cena.className = 'abrindo';
   cena.setAttribute('aria-hidden', 'true');
   const fundo = document.createElement('div');
-  fundo.className = 'abertura__fundo';
+  fundo.className = 'abrindo__fundo';
   fundo.style.top = `${cabecalho}px`;
   cena.append(fundo);
   document.documentElement.append(cena);
@@ -138,24 +138,24 @@ export function abrirLivro(capa: HTMLElement, href: string) {
   const fechado: Caixa = { x: pagina.x - meia, y: pagina.y, w: pagina.w, h: pagina.h };
 
   const livro = document.createElement('div');
-  livro.className = 'abertura__livro';
+  livro.className = 'abrindo__livro';
   Object.assign(livro.style, { left: `${fechado.x}px`, top: `${fechado.y}px`, width: `${fechado.w}px`, height: `${fechado.h}px` });
   // a página de dentro: a folha de rosto (logo, título e autora)
   const rosto = capa.parentElement?.querySelector<HTMLElement>('.capa__rosto')?.cloneNode(true) as HTMLElement | undefined;
   if (rosto) {
-    rosto.classList.add('abertura__rosto');
+    rosto.classList.add('abrindo__rosto');
     livro.append(rosto);
   }
   // a capa: frente (a imagem) e verso (o papel que pousa à esquerda)
   const img = capa.querySelector<HTMLImageElement>('img')!;
   const folha = document.createElement('div');
-  folha.className = 'abertura__capa';
+  folha.className = 'abrindo__capa';
   const frente = document.createElement('img');
-  frente.className = 'abertura__frente';
+  frente.className = 'abrindo__frente';
   frente.alt = '';
   frente.src = img.currentSrc || img.src;
   const verso = document.createElement('div');
-  verso.className = 'abertura__verso';
+  verso.className = 'abrindo__verso';
   folha.append(frente, verso);
   livro.append(folha);
   cena.append(livro);

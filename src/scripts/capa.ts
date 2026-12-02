@@ -8,7 +8,7 @@
 export function abrirCapaSePedido(livro: HTMLElement) {
   const raiz = document.documentElement;
   if (!raiz.hasAttribute('data-abrindo-capa')) return;
-  if (document.querySelector('.abertura')) {
+  if (document.querySelector('.abrindo')) {
     document.dispatchEvent(new CustomEvent('livro:pronto', { detail: livro }));
     return;
   }

@@ -196,7 +196,7 @@
    A abertura do livro (scripts/abertura.ts). A cena fica no <html>, por cima
    de tudo, e atravessa a troca de página até o leitor aparecer.
    ====================================================================== */
-.abertura {
+.abrindo {
   position: fixed;
   /* sempre além do fim da tela: no celular, um fixo com inset: 0 pode parar
      acima da área da barra do navegador e deixar uma faixa descoberta */
@@ -208,7 +208,7 @@
   pointer-events: none;
 }
 /* Cobre a página inicial abaixo do cabeçalho, na cor do fundo do leitor */
-.abertura__fundo {
+.abrindo__fundo {
   position: absolute;
   left: 0;
   right: 0;
@@ -217,7 +217,7 @@
   opacity: 0;
   will-change: opacity;
 }
-.abertura__livro {
+.abrindo__livro {
   position: absolute;
   transform-origin: 0 0;
   perspective: 2600px;
@@ -225,18 +225,18 @@
   /* as medidas internas da folha de rosto (cqw) seguem a largura da página */
   container-type: inline-size;
 }
-.abertura__rosto {
+.abrindo__rosto {
   border-radius: 0 6px 6px 0 !important;
 }
-.abertura__capa {
+.abrindo__capa {
   position: absolute;
   inset: 0;
   transform-origin: left center;
   transform-style: preserve-3d;
   will-change: transform;
 }
-.abertura__frente,
-.abertura__verso {
+.abrindo__frente,
+.abrindo__verso {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -244,7 +244,7 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-.abertura__frente {
+.abrindo__frente {
   display: block;
   /* "fill": no primeiro quadro, a imagem fica idêntica à capa da página inicial */
   object-fit: fill;
@@ -252,7 +252,7 @@
   box-shadow: var(--sombra-livro);
 }
 /* O verso da capa é papel: pousa à esquerda como a página esquerda do leitor */
-.abertura__verso {
+.abrindo__verso {
   border-radius: 6px 0 0 6px;
   background: var(--pagina);
   box-shadow: var(--sombra-livro);

@@ -41,8 +41,8 @@ async function amostrar(page: Page) {
       return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
     };
     const passo = () => {
-      const cena = document.querySelector('.abertura');
-      const livroCena = document.querySelector('.abertura__livro');
+      const cena = document.querySelector('.abrindo');
+      const livroCena = document.querySelector('.abrindo__livro');
       const leitor = document.querySelector('[data-livro]');
       w.__amostras.push({
         t: performance.now() - t0,
@@ -64,9 +64,9 @@ test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobr
   await page.waitForLoadState('networkidle');
   await amostrar(page);
   await page.locator('.capa__frente').click();
-  await expect(page.locator('.abertura')).toHaveCount(1, { timeout: 3_000 });
+  await expect(page.locator('.abrindo')).toHaveCount(1, { timeout: 3_000 });
   await page.waitForURL(/\/manual\/$/);
-  await expect(page.locator('.abertura')).toHaveCount(0, { timeout: 4_000 });
+  await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 4_000 });
   await page.waitForTimeout(3_100);
   const amostras: Amostra[] = await page.evaluate(() => (window as unknown as { __amostras: Amostra[] }).__amostras);
   const com = amostras.filter((a) => a.cena);
@@ -90,7 +90,7 @@ test('ao clicar, o livro vai ao centro, abre sem pular e termina exatamente sobr
   // recarregar não passa pela capa de novo
   await page.reload();
   await esperarLivro(page);
-  await expect(page.locator('.abertura')).toHaveCount(0);
+  await expect(page.locator('.abrindo')).toHaveCount(0);
   expect(erros).toEqual([]);
 });
 
@@ -99,10 +99,10 @@ test('com movimento reduzido, só um fade da capa para o leitor', async ({ page 
   await page.goto('./');
   await page.waitForLoadState('networkidle');
   await page.locator('.capa__frente').click();
-  expect(await page.locator('.abertura__livro').count()).toBe(0);
+  expect(await page.locator('.abrindo__livro').count()).toBe(0);
   await page.waitForURL(/\/manual\/$/);
   await esperarLivro(page);
-  await expect(page.locator('.abertura')).toHaveCount(0, { timeout: 3_000 });
+  await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 3_000 });
   await expect(page.locator('.pagina[data-pagina="1"]')).toHaveAttribute('data-visivel', '');
 });
 
@@ -116,7 +116,7 @@ test('"Continuar de onde parei": o livro abre e o leitor aparece na página salv
   await expect(page.locator('[data-continuar]')).toHaveText('Continuar de onde parei');
   await page.locator('[data-continuar]').click();
   await page.waitForURL(/2-2-por-que/);
-  await expect(page.locator('.abertura')).toHaveCount(0, { timeout: 4_000 });
+  await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 4_000 });
   await esperarLivro(page);
   const visiveis = await page.locator('.pagina[data-visivel]').evaluateAll((ps) => ps.map((p) => Number((p as HTMLElement).dataset.pagina)));
   expect(Math.min(...visiveis)).toBeGreaterThan(1);
