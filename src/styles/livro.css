@@ -561,46 +561,6 @@
   opacity: 0;
 }
 
-/* ---------- Capa voando até o livro aberto (capa.ts) ---------- */
-.capa-voo {
-  position: fixed;
-  z-index: 30;
-  /* a caixa fica no lugar final; o caminho desde a página inicial é feito com transform */
-  transform-origin: 0 0;
-  perspective: 2400px;
-  pointer-events: none;
-  will-change: transform;
-}
-.capa-voo__capa {
-  position: absolute;
-  inset: 0;
-  transform-origin: left center;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-.capa-voo__frente,
-.capa-voo__verso {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 3px 8px 8px 3px;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.capa-voo__frente {
-  display: block;
-  /* "fill": no primeiro quadro, a imagem fica idêntica à capa da página inicial */
-  object-fit: fill;
-  box-shadow: var(--sombra-livro);
-}
-.capa-voo__verso {
-  border-radius: 8px 3px 3px 8px;
-  background: var(--pagina);
-  box-shadow: inset -14px 0 22px -14px rgb(18 60 107 / 0.25);
-  transform: rotateY(180deg);
-}
-
 /* ---------- Barra inferior: indicador e setas ---------- */
 .controles__status {
   margin: 0;

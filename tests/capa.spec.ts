@@ -35,10 +35,12 @@ test('ao clicar, a capa abre e aparece a primeira página do livro', async ({ pa
   await page.goto('./');
   await page.waitForLoadState('networkidle');
   await page.locator('.capa__frente').click();
-  // durante a abertura, a capa gira sobre o livro
-  await expect(page.locator('.capa-voo')).toHaveCount(1, { timeout: 3_000 });
-  await page.waitForURL(/\/manual\/$/);
-  await expect(page.locator('.capa-voo')).toHaveCount(0, { timeout: 4_000 });
+  // a cena da abertura: a capa gira, as folhas passam, a luz sobe
+  await expect(page.locator('.abertura')).toHaveCount(1, { timeout: 3_000 });
+  await expect(page.locator('.abertura__capa')).toHaveCount(1);
+  expect(await page.locator('.abertura__folha').count()).toBeGreaterThanOrEqual(4);
+  await page.waitForURL(/\/manual\/$/, { timeout: 8_000 });
+  await expect(page.locator('.abertura')).toHaveCount(0, { timeout: 4_000 });
   await esperarLivro(page);
   await expect(page.locator('html')).not.toHaveAttribute('data-abrindo-capa', '');
   await expect(page.locator('[data-livro]')).toBeVisible();
@@ -47,7 +49,7 @@ test('ao clicar, a capa abre e aparece a primeira página do livro', async ({ pa
   // recarregar não passa pela capa de novo
   await page.reload();
   await esperarLivro(page);
-  await expect(page.locator('.capa-voo')).toHaveCount(0);
+  await expect(page.locator('.abertura')).toHaveCount(0);
   expect(erros).toEqual([]);
 });
 
@@ -58,6 +60,15 @@ test('com movimento reduzido, o livro aparece aberto direto', async ({ page }) =
   await page.locator('.capa__frente').click();
   await page.waitForURL(/\/manual\/$/);
   await esperarLivro(page);
-  await expect(page.locator('.capa-voo')).toHaveCount(0);
+  await expect(page.locator('.abertura')).toHaveCount(0);
   await expect(page.locator('.pagina[data-pagina="1"]')).toHaveAttribute('data-visivel', '');
+});
+
+test('um clique durante a abertura pula direto para o manual', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForLoadState('networkidle');
+  await page.locator('.capa__frente').click();
+  await expect(page.locator('.abertura')).toHaveCount(1);
+  await page.mouse.click(10, 300);
+  await page.waitForURL(/\/manual\/$/, { timeout: 2_000 });
 });

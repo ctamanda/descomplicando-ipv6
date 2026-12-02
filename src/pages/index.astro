@@ -129,9 +129,8 @@ const etapas = [
 <script>
   import { navigate } from 'astro:transitions/client';
   import { lerLidas } from '../scripts/lidas';
-  import { capaJaAbriu, pedirAberturaDaCapa } from '../scripts/capa';
-
-  const SEM_ANIMACAO = window.matchMedia('(prefers-reduced-motion: reduce)');
+  import { prefetch } from 'astro:prefetch';
+  import { abrirLivro } from '../scripts/abertura';
 
   /** Com progresso salvo, o livro abre "no marcador": onde a pessoa parou. */
   function prepararMarcador() {
@@ -164,7 +163,7 @@ const etapas = [
     }
   }
 
-  /** Clique na capa: a capa abre como um livro na página seguinte (scripts/capa.ts). */
+  /** Clique na capa (ou em "Abrir o livro"): o livro abre aqui mesmo (scripts/abertura.ts) e o manual aparece. */
   function prepararAbertura() {
     const raiz = document.querySelector<HTMLElement>('[data-capa]');
     const frente = raiz?.querySelector<HTMLElement>('.capa__frente');
@@ -176,26 +175,11 @@ const etapas = [
         e.preventDefault();
         if (abrindo) return;
         abrindo = true;
-        // a capa abre animada uma vez por visita; depois o livro abre direto
-        if (!SEM_ANIMACAO.matches && !capaJaAbriu()) {
-          // fecha a capa entreaberta pelo mouse antes de medir: o voo parte da capa reta
-          raiz.classList.add('capa--abrindo');
-          const r = (frente.parentElement ?? frente).getBoundingClientRect();
-          const img = frente.querySelector('img');
-          pedirAberturaDaCapa({ x: r.left, y: r.top, w: r.width, h: r.height, src: img?.currentSrc || img?.src || '' });
-          // a animação é a própria capa: sem a transição de página por cima dela
-          document.addEventListener(
-            'astro:before-swap',
-            (ev) => {
-              ev.newDocument.documentElement.dataset.semTransicao = '';
-              const tirar = () => delete document.documentElement.dataset.semTransicao;
-              if (ev.viewTransition) ev.viewTransition.finished.then(tirar, tirar);
-              else tirar();
-            },
-            { once: true },
-          );
-        }
-        navigate(link.href);
+        prefetch(link.href.split('#')[0]);
+        // fecha a capa entreaberta pelo mouse e apaga o texto ao lado
+        raiz.classList.add('capa--abrindo');
+        const animou = abrirLivro(frente, () => navigate(link.href));
+        if (!animou) navigate(link.href);
       });
     });
   }

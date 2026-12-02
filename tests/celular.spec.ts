@@ -234,30 +234,28 @@ test.describe('capa no celular', () => {
     });
   }
 
-  test('ao tocar, a capa abre girando e revela a leitura; recarregar não repete', async ({ page }) => {
+  test('ao tocar, o livro abre na própria página inicial e revela a leitura; recarregar não repete', async ({ page }) => {
     const erros = coletarErros(page);
     await page.setViewportSize(EM_PE);
     await page.goto('./');
     await page.waitForLoadState('networkidle');
     await page.locator('.capa__frente').click();
-    await expect(page.locator('.capa-voo')).toHaveCount(1, { timeout: 3_000 });
-    // só transform e opacity: a caixa da capa não muda de tamanho durante o voo
+    await expect(page.locator('.abertura')).toHaveCount(1, { timeout: 3_000 });
+    // o livro aberto (duas páginas) cabe na tela
+    const livro = (await page.locator('.abertura__livro').boundingBox())!;
+    expect(livro.x).toBeGreaterThanOrEqual(0);
+    // só transform e opacity
     const animadas = await page.evaluate(() =>
       document.getAnimations().flatMap((a) => ((a.effect as KeyframeEffect).getKeyframes?.() ?? []).flatMap((k) => Object.keys(k))),
     );
     for (const prop of animadas) expect(['transform', 'opacity', 'offset', 'easing', 'composite', 'computedOffset']).toContain(prop);
-    await expect(page.locator('.capa-voo')).toHaveCount(0, { timeout: 4_000 });
+    await page.waitForURL(/manual/, { timeout: 8_000 });
+    await esperarLivro(page);
     await expect(page.locator('[data-livro]')).toHaveAttribute('data-corrido', '');
     await expect(page.locator('.cabecalho')).toBeVisible();
     await page.reload();
     await esperarLivro(page);
-    await expect(page.locator('.capa-voo')).toHaveCount(0);
-    // voltar à capa e abrir de novo, na mesma visita: entra direto
-    await page.goto('./');
-    await page.locator('.capa__frente').click();
-    await page.waitForURL(/manual/);
-    await page.waitForTimeout(200);
-    expect(await page.locator('.capa-voo').count()).toBe(0);
+    await expect(page.locator('.abertura')).toHaveCount(0);
     expect(erros).toEqual([]);
   });
 });
