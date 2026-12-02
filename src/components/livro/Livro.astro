@@ -17,6 +17,8 @@ import Leitura from './Leitura.astro';
 import { getPaginaDoLivro, type Destino } from '../../lib/conteudo/livro';
 import { rotas } from '../../lib/rotas';
 import { VERSAO } from '../../lib/versao';
+import { getImage } from 'astro:assets';
+import imagemCapa from '../../../conteudo/arquivos/capa.png';
 
 interface Props {
   /** chave da página na ordem do livro: "sumario", "parte-3", "3.5", "quiz"... */
@@ -55,6 +57,8 @@ const PILHA = 10; // px, o que varia com o avanço no livro
 const pilhas = `--pilha-esq: ${Math.round(livro.progresso * PILHA) + 8}px; --pilha-dir: ${Math.round((1 - livro.progresso) * PILHA) + 8}px`;
 // Ordem das páginas, para o script saber para que lado virar (a capa vem antes de tudo)
 const ordem = [rotas.inicio, ...livro.hrefs];
+// A capa, para a animação de fechar o livro (scripts/fechar.ts): a capa fica por fora
+const capaFechar = (await getImage({ src: imagemCapa, width: 640, format: 'webp' })).src;
 // O livro inteiro para o leitor contínuo (scripts/livro.ts): cada parte começa numa página da direita;
 // Exercícios e Quiz (rolagem) são páginas à parte
 const ABREM_PARTE = /^(sumario|apresentacao|parte-\d+|glossario|download|referencias)$/;
@@ -80,6 +84,7 @@ const entradas = livro.ordem.map((p) => ({
       data-chave={livro.pagina.chave}
       data-aba={livro.pagina.aba}
       data-versao={VERSAO}
+      data-imagem-capa={capaFechar}
       data-parte={parte}
       data-cor-parte={corParte}
       data-anterior={anterior.href}

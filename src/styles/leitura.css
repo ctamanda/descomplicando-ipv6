@@ -332,3 +332,18 @@
 .abrindo__face--verso > .abrindo__sombreado {
   background: linear-gradient(270deg, rgb(18 60 107 / 0), rgb(18 60 107 / 0.35));
 }
+
+
+/* ======================================================================
+   Fechar o livro (scripts/fechar.ts): a capa real da página inicial fica
+   escondida até a capa animada chegar ao lugar dela
+   ====================================================================== */
+html[data-fechando-capa] .capa__livro {
+  visibility: hidden;
+}
+.fechando__base {
+  position: absolute;
+  top: 0;
+  clip-path: inset(-120px -120px -120px 50%);
+}
+
