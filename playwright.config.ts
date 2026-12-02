@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices, type Project } from '@playwright/test';
 
 /**
@@ -14,6 +15,10 @@ import { defineConfig, devices, type Project } from '@playwright/test';
  * Para testar o site publicado: BASE_URL=https://ctamanda.github.io/descomplicando-ipv6/ npm run test:e2e
  * Chromium já instalado na máquina (opcional): PW_CHROMIUM=/caminho/do/chrome
  */
+// Texto desenhado do mesmo jeito em qualquer Linux (local e GitHub): as capturas
+// de referência não mudam por causa da máquina (tests/fontconfig.conf)
+if (process.platform === 'linux') process.env.FONTCONFIG_FILE = fileURLToPath(new URL('./tests/fontconfig.conf', import.meta.url));
+
 const BASE_URL = process.env.BASE_URL || 'http://localhost:4321/descomplicando-ipv6/';
 const externo = !!process.env.BASE_URL;
 const chromium = process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {};
