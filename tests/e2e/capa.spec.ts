@@ -67,7 +67,7 @@ async function amostrar(page: Page) {
           const cs = getComputedStyle(p);
           return `${cs.fontFamily}|${cs.fontSize}|${cs.lineHeight}|${cs.color}`;
         })(),
-        folhas: cena ? cena.querySelectorAll('.abrindo__folha:not(.abrindo__folha--capa)').length : 0,
+        folhas: cena ? cena.querySelectorAll('.abrindo__folha:not(.abrindo__folha--capa):not(.abrindo__folha--direita)').length : 0,
         espessura: cena ? cena.querySelectorAll('.abrindo__borda').length : 0,
         tintaLeitor: (() => {
           const t = document.querySelector('[data-livro] [data-texto]');
@@ -84,7 +84,7 @@ async function amostrar(page: Page) {
 }
 type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number; tintaCena: number; tintaLeitor: number; fonteCena: string; fonteLeitor: string; folhas: number; espessura: number };
 
-test('ao clicar, a capa vai até a página da direita, abre com as folhas em leque e termina exatamente sobre a dupla do leitor', async ({ page }, info) => {
+test('ao clicar, o livro tomba, se levanta, abre e folheia até o meio e termina exatamente sobre a dupla do leitor', async ({ page }, info) => {
   test.skip(info.project.name.startsWith('iphone'), 'no celular: celular.spec.ts (capa no celular)');
   const erros = coletarErros(page);
   await page.goto('./');
@@ -97,16 +97,13 @@ test('ao clicar, a capa vai até a página da direita, abre com as folhas em leq
   await page.waitForTimeout(3_100);
   const amostras: Amostra[] = await page.evaluate(() => (window as unknown as { __amostras: Amostra[] }).__amostras);
   const com = amostras.filter((a) => a.cena);
-  // cerca de 1,4 s: 300 ms até a página da direita (mais a espera, se o leitor ainda não estiver
-  // pronto) e cerca de 1,1 s para abrir e assentar, num movimento só
-  const marcas = await page.evaluate(() => Object.fromEntries(['capa:clique', 'capa:abre', 'capa:fim'].map((n) => [n, performance.getEntriesByName(n)[0]?.startTime ?? NaN])));
-  expect(marcas['capa:abre'] - marcas['capa:clique']).toBeGreaterThanOrEqual(295);
-  expect(marcas['capa:fim'] - marcas['capa:abre']).toBeGreaterThanOrEqual(1080);
-  expect(marcas['capa:fim'] - marcas['capa:abre']).toBeLessThan(1600); // folga para máquina carregada
-  // livro com espessura (borda das folhas à direita e embaixo) e 3 ou 4 folhas em leque
+  // cerca de 2,1 s, como no protótipo (mais a espera, se o leitor ainda não estiver pronto)
+  const marcas = await page.evaluate(() => Object.fromEntries(['capa:clique', 'capa:fim'].map((n) => [n, performance.getEntriesByName(n)[0]?.startTime ?? NaN])));
+  expect(marcas['capa:fim'] - marcas['capa:clique']).toBeGreaterThanOrEqual(2100);
+  expect(marcas['capa:fim'] - marcas['capa:clique']).toBeLessThan(3200); // folga para máquina carregada
+  // livro com espessura (borda das folhas embaixo) e as folhas que passam até o meio (7, além da capa)
   expect(Math.max(...com.map((a) => a.espessura))).toBe(2);
-  expect(Math.max(...com.map((a) => a.folhas))).toBeGreaterThanOrEqual(3);
-  expect(Math.max(...com.map((a) => a.folhas))).toBeLessThanOrEqual(4);
+  expect(Math.max(...com.map((a) => a.folhas))).toBe(7);
   // nunca dois textos ao mesmo tempo: o leitor de verdade só aparece quando a cena sai
   for (const a of amostras) expect(Math.min(a.tintaCena, a.tintaLeitor), `textos sobrepostos em ${Math.round(a.t)} ms`).toBe(0);
   // a cópia do leitor na cena tem a mesma fonte, tamanho, entrelinha e cor do leitor

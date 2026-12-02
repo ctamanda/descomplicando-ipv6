@@ -151,7 +151,9 @@
     background: transparent;
     box-shadow: none;
   }
-  html[data-abrindo-capa] body .livro > :not(.abas) {
+  html[data-abrindo-capa] body .livro > *,
+  html[data-abrindo-capa] body [data-controles] {
+    /* abas e barra inferior aparecem com um fade curto no fim da abertura */
     opacity: 0;
   }
   /* celular: a barra fica à vista durante a abertura; o número de páginas é só do livro paginado */

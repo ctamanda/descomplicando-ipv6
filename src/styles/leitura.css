@@ -234,9 +234,15 @@
   opacity: 0;
   will-change: opacity;
 }
-/* O livro 3D (do tamanho da dupla do leitor); a origem do giro fica na lombada */
+/* Palco com perspective (como no protótipo) e o livro em 3D de verdade:
+   nada de filter ou opacity nos containers (achatariam o 3D) */
+.abrindo__palco {
+  position: absolute;
+  perspective-origin: 50% 20%;
+}
 .abrindo__livro {
   position: absolute;
+  inset: 0;
   transform-style: preserve-3d;
   will-change: transform;
 }
@@ -244,64 +250,85 @@
   position: absolute;
   top: 0;
 }
-/* A página da direita do leitor (copiada), embaixo da capa e das folhas */
-.abrindo__base--direita {
-  clip-path: inset(-120px -120px -120px 0);
-}
-.abrindo__base--esquerda {
-  clip-path: inset(-120px 50% -120px -120px);
+/* Sombra do livro sobre a mesa (gradiente, sem filtro) */
+.abrindo__sombra {
+  position: absolute;
+  left: 10%;
+  top: 100%;
+  width: 80%;
+  height: 46px;
+  margin-top: -14px;
+  background: radial-gradient(closest-side, rgb(18 60 107 / 0.28), rgb(18 60 107 / 0));
   opacity: 0;
 }
-/* Espessura: a borda das folhas, à direita (face 3D) e embaixo */
+/* A moldura do leitor (folhas empilhadas, sombra), um pouco atrás das folhas */
+.abrindo__moldura {
+  left: 0;
+  transform: translateZ(-0.6px);
+  opacity: 0;
+}
+/* Espessura: a borda das folhas embaixo do livro */
 .abrindo__borda {
-  background: repeating-linear-gradient(90deg, #ffffff 0 1px, #e6eaf0 1px 2px);
+  transform-origin: 50% 0;
+  transform: rotateX(-90deg);
+  background: repeating-linear-gradient(0deg, #ffffff 0 1px, #dbe2ea 1px 2px);
 }
-.abrindo__borda--lado {
-  transform-origin: left center;
-  transform: rotateY(90deg);
-  background: repeating-linear-gradient(90deg, #ffffff 0 1px, #dde3ea 1px 2px);
-}
-.abrindo__borda--pe {
-  background: repeating-linear-gradient(180deg, #ffffff 0 1px, #dde3ea 1px 2px);
-  border-radius: 0 0 4px 0;
+.abrindo__borda--esq {
+  opacity: 0;
 }
 /* Capa e folhas: giram na lombada (borda esquerda), frente e verso */
 .abrindo__folha {
-  transform-origin: left center;
+  transform-origin: 0 50%;
   transform-style: preserve-3d;
   will-change: transform;
 }
 .abrindo__face {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   overflow: hidden;
-  background: var(--pagina);
+  background: #ffffff;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 4px 4px 0;
 }
 .abrindo__face--verso {
   transform: rotateY(180deg);
-  border-radius: 6px 0 0 6px;
+  border-radius: 4px 0 0 4px;
 }
-/* a última folha pousa já mostrando a página esquerda do leitor (sem cantos próprios) */
+/* O verso da capa é a contracapa azul */
+.abrindo__contracapa {
+  background:
+    radial-gradient(rgb(255 255 255 / 0.08) 1.4px, transparent 1.6px) 0 0 / 16px 16px,
+    #0f3359;
+  border-radius: 8px 2px 2px 8px;
+}
+/* A página da direita e a última folha mostram as páginas do leitor (sem cantos próprios) */
+.abrindo__folha--direita .abrindo__face,
 .abrindo__face--pagina {
   border-radius: 0;
   background: transparent;
 }
 .abrindo__imagem {
-  display: block;
-  /* "fill": no primeiro quadro, a imagem fica idêntica à capa da página inicial */
-  object-fit: fill;
-  border-radius: 3px 8px 8px 3px;
-  box-shadow: var(--sombra-livro);
-}
-/* Curvatura da folha enquanto gira: sombra suave saindo da lombada */
-.abrindo__curva {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(11 26 44 / 0.12), rgb(11 26 44 / 0) 35%, rgb(11 26 44 / 0) 80%, rgb(11 26 44 / 0.05));
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* "fill": no primeiro quadro, a imagem fica idêntica à capa da página inicial */
+  object-fit: fill;
+  border-radius: 2px 8px 8px 2px;
+}
+/* Curvatura da folha enquanto gira: sombra em gradiente */
+.abrindo__sombreado {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   opacity: 0;
+  pointer-events: none;
+}
+.abrindo__face--frente > .abrindo__sombreado {
+  background: linear-gradient(90deg, rgb(18 60 107 / 0), rgb(18 60 107 / 0.35));
+}
+.abrindo__face--verso > .abrindo__sombreado {
+  background: linear-gradient(270deg, rgb(18 60 107 / 0), rgb(18 60 107 / 0.35));
 }
