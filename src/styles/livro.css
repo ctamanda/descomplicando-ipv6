@@ -538,10 +538,18 @@
   -webkit-backface-visibility: hidden;
   isolation: isolate;
 }
+/* Folhear (abas, sumário): as folhas se ordenam pela profundidade (translateZ), como no protótipo */
+.virada__palco {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.virada__palco > .virada__face--esq,
 .livro__viradas > .virada__face--esq {
   width: 50%;
   border-radius: 6px 0 0 6px;
 }
+.virada__palco > .virada__face--dir,
 .livro__viradas > .virada__face--dir {
   left: 50%;
   width: 50%;

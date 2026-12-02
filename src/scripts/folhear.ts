@@ -147,5 +147,73 @@ export function criarFolheador(livro: HTMLElement, texto: HTMLElement) {
     aoAcabar();
   }
 
-  return { preparar, virar, terminar, emAndamento };
+  /**
+   * Folhear entre partes e seções (abas, sumário), como no protótipo aprovado
+   * (prototipo-passagem-paginas.html). `caminho` são as duplas do caminho: a de
+   * origem, as do meio (páginas reais, sem repetir) e a de destino; uma folha
+   * por passo, no máximo 6.
+   *   Para frente: a página da esquerda continua a de origem até a primeira
+   *   folha cair por cima dela; cada folha cai por cima da anterior e o destino
+   *   só aparece quando a última folha cai.
+   *   Para trás: o espelho disso.
+   * Cada folha tem o seu translateZ dentro de um palco com preserve-3d; a página
+   * fixa de baixo fica um pouco atrás. Só transform (folhas) e opacity (sombras).
+   */
+  function folhear(caminho: Dupla[], avancar: boolean, mostrar: () => void) {
+    const n = caminho.length - 1;
+    const duracao = 520;
+    const intervalo = 75;
+    const curva = 'cubic-bezier(0.55, 0.05, 0.3, 1)';
+    const palco = document.createElement('div');
+    palco.className = 'virada__palco';
+    const duas = geo.colunas === 2;
+    // a página que fica parada embaixo até a primeira folha cair por cima dela
+    let fixa: HTMLElement | null = null;
+    if (duas) fixa = avancar ? face('esq', caminho[0][0], 0) : face('dir', caminho[0][1], 1);
+    else if (!avancar) fixa = face('inteira', caminho[0][0]);
+    if (fixa) {
+      fixa.style.transform = 'translateZ(-1px)';
+      palco.append(fixa);
+    }
+    const folhas: { el: HTMLElement; z: number }[] = [];
+    for (let j = 0; j < n; j++) {
+      const de = caminho[j];
+      const para = caminho[j + 1];
+      let el: HTMLElement;
+      let z: number;
+      if (duas) {
+        el = avancar
+          ? folha('dir', face('dir', de[1], 1), face('esq', para[0], 0))
+          : folha('dir', face('dir', para[1], 1), face('esq', de[0], 0));
+      } else {
+        el = avancar ? folha('inteira', face('inteira', de[0]), face('inteira', para[0])) : folha('inteira', face('inteira', para[0]), face('inteira', de[0]));
+      }
+      // para frente, a próxima a virar fica por cima; para trás, quem cai depois fica por cima
+      z = avancar ? (n - j) * 0.8 : (j + 1) * 0.8;
+      folhas.push({ el, z });
+      palco.append(el);
+    }
+    abrirCamada(palco);
+    const de0 = avancar ? 0 : -180;
+    const de1 = avancar ? -180 : 0;
+    folhas.forEach(({ el, z }, j) => {
+      const opcoes: KeyframeAnimationOptions = { delay: j * intervalo, duration: duracao, easing: curva, fill: 'both' };
+      animacoes.push(
+        el.animate(
+          [
+            { transform: `rotateY(${de0}deg) translateZ(${z}px)` },
+            { transform: `rotateY(${(de0 + de1) / 2}deg) translateZ(${z}px)`, offset: 0.5 },
+            { transform: `rotateY(${de1}deg) translateZ(${z}px)` },
+          ],
+          opcoes,
+        ),
+      );
+      el.querySelectorAll<HTMLElement>('.virada__sombra').forEach((s) => animacoes.push(s.animate([{ opacity: 0 }, { opacity: 0.08, offset: 0.5 }, { opacity: 0 }], opcoes)));
+    });
+    // o texto de verdade já vai para o destino, escondido embaixo das folhas e da página fixa
+    mostrar();
+    aoAcabar();
+  }
+
+  return { preparar, virar, folhear, terminar, emAndamento };
 }

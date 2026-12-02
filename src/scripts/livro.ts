@@ -539,13 +539,32 @@ export function iniciarLivro() {
       if (meu !== pedido) return;
     }
     if (meu !== pedido) return;
-    const para = resolver(alvo);
+    let para = resolver(alvo);
+    let distancia = Math.abs(para - de);
+    // Folhear para longe (abas, sumário): as folhas mostram páginas reais do caminho,
+    // no máximo 6; as duplas do meio precisam estar baixadas e paginadas
+    let caminho: number[] = [];
+    if (folhear && distancia > 1 && !SEM_ANIMACAO.matches) {
+      for (let tentativa = 0; tentativa < 3; tentativa++) {
+        para = resolver(alvo);
+        distancia = Math.abs(para - de);
+        const n = Math.min(distancia, 6);
+        caminho = Array.from({ length: n }, (_, j) => de + Math.sign(para - de) * Math.round(((j + 1) * distancia) / n));
+        let mudou = false;
+        for (const v of caminho.slice(0, -1)) if (await garantirVirada(v)) mudou = true;
+        if (meu !== pedido) return;
+        if (!mudou) break;
+      }
+    }
     atual = para;
-    const distancia = Math.abs(para - de);
-    if (folhear && distancia > 0 && !SEM_ANIMACAO.matches && (colunas === 2 || distancia > 1)) {
+    if (folhear && distancia > 1 && !SEM_ANIMACAO.matches) {
+      pararDeslize();
+      const duplas = [antes, ...caminho.map((v) => casasDaVirada(seq, v).map(paginaDaCasa))];
+      folheador.folhear(duplas, para > de, mostrar);
+    } else if (folhear && distancia > 0 && !SEM_ANIMACAO.matches && colunas === 2) {
       pararDeslize();
       const depois = casasDaVirada(seq, para).map(paginaDaCasa);
-      folheador.virar(antes, depois, para > de, mostrar, distancia > 1 ? Math.min(8, distancia) : 1);
+      folheador.virar(antes, depois, para > de, mostrar);
     } else if (folhear && distancia === 1 && colunas === 1) {
       folheador.terminar();
       pararDeslize();

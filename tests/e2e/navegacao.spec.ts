@@ -190,3 +190,56 @@ test('celular deitado (uma página por vez): deslizar o dedo vira a página', as
   await deslizar(caixa.x + caixa.width * 0.2, caixa.x + caixa.width * 0.8);
   await expect.poll(virada).toBe(v0);
 });
+
+test('folhear (abas): folhas com páginas reais do caminho, sem repetir origem nem destino, no máximo 6, cada uma por cima da anterior', async ({ page }, info) => {
+  test.skip(ehCelular(info.project.name), 'as abas aparecem só no computador');
+  await page.goto('manual/parte-1/');
+  await esperarLivro(page);
+  await expect(page.locator('[data-status-paginas]')).toHaveText(/ de \d+$/, { timeout: 20_000 });
+  const pagina = (el: Element | null) => {
+    const c = el?.querySelector<HTMLElement>('.virada__copia');
+    return c ? `${c.dataset.entrada}#${c.dataset.k}` : '';
+  };
+  for (const [aba, sentido] of [['parte-4', 'frente'], ['parte-2', 'tras']] as const) {
+    const origem = await visiveis(page);
+    await page.evaluate((fn) => {
+      const w = window as unknown as { folhear: { folhas: { frente: string; verso: string }[]; fixa: string; palco3d: boolean } | null };
+      w.folhear = null;
+      const ler = new Function('el', `return (${fn})(el)`) as (el: Element | null) => string;
+      const obs = new MutationObserver(() => {
+        const palco = document.querySelector('.livro__viradas .virada__palco');
+        if (!palco || w.folhear) return;
+        w.folhear = {
+          palco3d: getComputedStyle(palco).transformStyle === 'preserve-3d',
+          fixa: ler(palco.querySelector(':scope > .virada__face')),
+          folhas: [...palco.querySelectorAll(':scope > .virada__folha')].map((f) => ({ frente: ler(f.querySelector('.virada__frente')), verso: ler(f.querySelector('.virada__verso')) })),
+        };
+        obs.disconnect();
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }, pagina.toString());
+    await page.locator(`.aba[data-aba="${aba}"]`).click();
+    await expect.poll(() => page.evaluate(() => !!(window as unknown as { folhear: unknown }).folhear)).toBe(true);
+    await expect.poll(() => page.locator('.livro__viradas').count(), { timeout: 4_000 }).toBe(0);
+    const destino = await visiveis(page);
+    const f = await page.evaluate(() => (window as unknown as { folhear: { folhas: { frente: string; verso: string }[]; fixa: string; palco3d: boolean } }).folhear);
+    expect(f.palco3d, 'folhas ordenadas por profundidade (preserve-3d)').toBe(true);
+    expect(f.folhas.length).toBeGreaterThan(1);
+    expect(f.folhas.length).toBeLessThanOrEqual(6);
+    const [oEsq, oDir] = origem;
+    const [dEsq, dDir] = destino;
+    if (sentido === 'frente') {
+      // a esquerda de origem fica parada até a primeira folha cair por cima dela
+      expect(f.fixa).toBe(oEsq);
+      expect(f.folhas[0].frente).toBe(oDir);
+      expect(f.folhas.at(-1)!.verso).toBe(dEsq);
+    } else {
+      expect(f.fixa).toBe(oDir);
+      expect(f.folhas[0].verso).toBe(oEsq);
+      expect(f.folhas.at(-1)!.frente).toBe(dDir);
+    }
+    // cada folha mostra páginas diferentes: nenhuma página aparece em duas folhas
+    const todas = f.folhas.flatMap((x) => [x.frente, x.verso]).filter(Boolean);
+    expect(new Set(todas).size, todas.join(' ')).toBe(todas.length);
+  }
+});
