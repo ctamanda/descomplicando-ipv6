@@ -16,7 +16,10 @@
  *   que uma página inteira, também é dividido;
  * - parágrafos e itens de lista podem continuar na página seguinte, sempre
  *   entre linhas (nunca no meio de uma linha), com pelo menos 2 linhas de cada lado;
- * - títulos e rótulos nunca ficam sozinhos no fim da página.
+ * - títulos e rótulos nunca ficam sozinhos no fim da página;
+ * - no Sumário, cada item (visto, número e título) vai inteiro para a próxima
+ *   página quando não cabe; os títulos das partes e o "Apêndices" vão junto
+ *   com o primeiro item abaixo deles.
  *
  * Os nós originais são movidos (não copiados) para as páginas: ouvintes de
  * eventos, ids e estado (gabarito aberto, texto digitado) continuam valendo.
@@ -26,10 +29,10 @@
 
 /** Vão inteiro na próxima página, se não couberem no resto desta. */
 const INTEIROS =
-  'figure, .figura, .bloco, .tabela, table, pre, .exercicio, .res__errada, .fim-secao, .vizinhos, .abertura, .glossario__ferramentas, dl > div, .formato, .download, .toc__progresso';
+  'figure, .figura, .bloco, .tabela, table, pre, .exercicio, .res__errada, .fim-secao, .vizinhos, .abertura, .glossario__ferramentas, dl > div, .formato, .download, .toc__progresso, .toc .lista-secoes > li, .toc__apendice, .toc__frente';
 /** Nunca ficam sozinhos no fim de uma página: vão junto com o que vem depois. */
 const PRESOS_AO_SEGUINTE =
-  'dt, h1, h2, h3, h4, h5, h6, .chapeu, .bloco__rotulo, .exercicios__cabeca, .glossario__letra, .abertura__subtitulo, summary, thead, .toc__parte-titulo, .barra--mini';
+  'dt, h1, h2, h3, h4, h5, h6, .chapeu, .bloco__rotulo, .exercicios__cabeca, .glossario__letra, .abertura__subtitulo, summary, thead, .toc__parte-titulo, .barra--mini, .toc__grupo';
 /** Não se dividem de jeito nenhum. */
 const ATOMOS =
   'img, svg, picture, video, iframe, h1, h2, h3, h4, h5, h6, summary, button, input, textarea, select, hr, tr, thead, figcaption, .figura__link, .chapeu, .bloco__rotulo, .barra';
