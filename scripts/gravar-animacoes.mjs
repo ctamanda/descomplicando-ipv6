@@ -85,10 +85,14 @@ function resumir(m) {
     maiorAltura = Math.max(maiorAltura, (a.u.b - a.u.y) / a.vh);
     const b = q[i - 1];
     if (b?.u) {
-      const dx = Math.abs(a.u.x - b.u.x) / a.vw;
-      const dy = Math.abs(a.u.y - b.u.y) / a.vh;
-      const dw = Math.abs(a.u.r - a.u.x - (b.u.r - b.u.x)) / a.vw;
-      const dh = Math.abs(a.u.b - a.u.y - (b.u.b - b.u.y)) / a.vh;
+      // o salto é medido no que aparece: a caixa do livro recortada pela tela
+      const corte = (c) => ({ x: Math.max(0, c.x), y: Math.max(0, c.y), r: Math.min(a.vw, c.r), b: Math.min(a.vh, c.b) });
+      const A = corte(a.u);
+      const B = corte(b.u);
+      const dx = Math.abs(A.x - B.x) / a.vw;
+      const dy = Math.abs(A.y - B.y) / a.vh;
+      const dw = Math.abs(A.r - A.x - (B.r - B.x)) / a.vw;
+      const dh = Math.abs(A.b - A.y - (B.b - B.y)) / a.vh;
       const maior = Math.max(dx, dy, dw, dh);
       // a variação também é medida por quadro de 16,7 ms (60 q/s): num quadro perdido pelo
       // ambiente (mais longo), o livro anda mais sem que a animação tenha um salto
@@ -125,6 +129,14 @@ const casos = {
   }],
   'celular-abrir': ['celular', async (p) => {
     await p.goto(BASE); await p.waitForLoadState('networkidle'); await p.waitForTimeout(800);
+    await p.evaluate(sonda);
+    await p.locator('.capa__frente').click(); await pronto(p);
+  }],
+  // "Continuar de onde parei": a seção rolada até um bloco que surge com fade; a capa abre no mesmo ponto
+  'celular-continuar': ['celular', async (p) => {
+    await p.goto(BASE + 'manual/parte-1/1-1-o-que-e-uma-rede/'); await pronto(p); await p.waitForTimeout(800);
+    await p.evaluate(() => window.scrollTo(0, 1650)); await p.waitForTimeout(1200);
+    await p.locator('.cabecalho .marca').first().click(); await naCapa(p); await p.waitForTimeout(1000);
     await p.evaluate(sonda);
     await p.locator('.capa__frente').click(); await pronto(p);
   }],

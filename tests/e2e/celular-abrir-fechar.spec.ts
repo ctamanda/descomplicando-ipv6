@@ -9,7 +9,7 @@ import { coletarErros, esperarLivro } from './utilitarios';
 
 const ehCelular = (nome: string) => nome.startsWith('iphone');
 
-type Quadro = { t: number; folhas: number[][]; base: number[] | null; fundos: string[]; props: string[]; capa: number[] | null; capaVisivel: boolean };
+type Quadro = { t: number; folhas: number[][]; base: number[] | null; fundos: string[]; props: string[]; capa: number[] | null; capaVisivel: boolean; quantasFolhas: number; progresso: number };
 
 /** Amostra, a cada quadro: a caixa de cada folha e da página de baixo, a cor das folhas e as propriedades animadas. */
 async function amostrar(page: Page) {
@@ -32,6 +32,15 @@ async function amostrar(page: Page) {
         props: document.getAnimations().flatMap((a) => ((a.effect as KeyframeEffect).getKeyframes?.() ?? []).flatMap((k) => Object.keys(k))),
         capa: capa ? caixa(capa) : null,
         capaVisivel: !!capa && getComputedStyle(capa).visibility !== 'hidden',
+        quantasFolhas: cena ? cena.querySelectorAll('.abrindo__folha').length : 0,
+        // a linha de progresso do leitor, como aparece na tela (opacidade dela e de quem está por fora)
+        progresso: (() => {
+          const el = document.querySelector('.livro__progresso');
+          if (!el || getComputedStyle(el).display === 'none') return 0;
+          let op = 1;
+          for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+          return op;
+        })(),
       });
       if (performance.now() - t0 < 4000) requestAnimationFrame(passo);
     };
@@ -85,6 +94,10 @@ test.describe('celular em pé: abrir e fechar', () => {
     expect(Math.abs(fim[1] + fim[3] - barra.y)).toBeLessThanOrEqual(1);
     // cerca de 2 s
     expect(a.at(-1)!.t - t0).toBeLessThan(2600);
+    // folhas leves: no máximo 4 (a capa e 3 folhas lisas)
+    expect(Math.max(...a.map((q) => q.quantasFolhas))).toBeLessThanOrEqual(4);
+    // nada da interface do leitor antes de a animação terminar: a linha de progresso fica escondida
+    for (const q of a) expect(q.progresso, `linha de progresso à vista em ${Math.round(q.t - t0)} ms`).toBeLessThan(0.01);
     // só transform e opacity
     for (const p of new Set(a.flatMap((q) => q.props))) expect(PERMITIDAS).toContain(p);
     expect(erros).toEqual([]);

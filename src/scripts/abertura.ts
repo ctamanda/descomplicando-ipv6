@@ -27,7 +27,7 @@
  * pedido (sessionStorage) vale uma vez só.
  */
 import { navigate } from 'astro:transitions/client';
-import { animarAbrir, montarLivro } from './celular';
+import { animarAbrir, copiaVisivel, FOLHAS_CELULAR, montarLivro } from './celular';
 
 export const PEDIDO = 'ipv6:abrir-capa';
 // tempos do protótipo (versão A)
@@ -52,7 +52,8 @@ type Caixa = { x: number; y: number; w: number; h: number };
 function medirLeitor(): { livro: Caixa; pagina: Caixa; dupla: boolean; area: Caixa } {
   const cabecalho = document.querySelector('.cabecalho')?.getBoundingClientRect().bottom ?? 0;
   const vw = document.documentElement.clientWidth;
-  const vh = window.innerHeight;
+  // altura visível de verdade (desconta a barra de endereço do Safari)
+  const vh = window.visualViewport?.height ?? window.innerHeight;
   const dupla = window.matchMedia('(min-width: 64rem)').matches;
   const corrido = window.matchMedia('(max-width: 47.99rem)').matches;
   const esqueleto = document.createElement('div');
@@ -335,21 +336,37 @@ export function abrirLivro(capa: HTMLElement, href: string) {
 function abrirNoCelular(capa: HTMLElement, href: string, cena: HTMLElement, fundo: HTMLElement, pronto: Promise<HTMLElement>, area: Caixa, pagina: Caixa, inicio: DOMRect) {
   cena.classList.add('abrindo--celular');
   const img = capa.querySelector<HTMLImageElement>('img')!;
-  const l = montarLivro(cena, area, pagina, img.currentSrc || img.src, M_CELULAR, 'contracapa');
+  const l = montarLivro(cena, area, pagina, img.currentSrc || img.src, FOLHAS_CELULAR, 'contracapa');
   // quem anda agora é a capa da cena: o livro fechado da página inicial some
   (capa.parentElement ?? capa).style.visibility = 'hidden';
-  const anim = animarAbrir(l, { x: inicio.left, y: inicio.top, w: inicio.width, h: inicio.height });
+  const { anim, refazer, zoom } = animarAbrir(l, { x: inicio.left, y: inicio.top, w: inicio.width, h: inicio.height });
   // a página inicial some (o fundo da mesa cobre); o leitor é montado por baixo
   fundo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'linear', fill: 'forwards' });
   window.setTimeout(() => irParaOLeitor(href), 260);
   let leitorPronto = false;
+  let copia: HTMLElement | null = null;
+  let leitorEl: HTMLElement | null = null;
+  let topoDaCopia = 0;
   pronto.then((leitor) => {
     // dois quadros: a leitura corrida volta ao ponto onde a pessoa parou ("Continuar")
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         leitorPronto = true;
         performance.mark('capa:abre');
-        l.base.append(copiaDoLeitor(leitor, { x: pagina.x, y: pagina.y, w: 0, h: 0 }));
+        // a tela de leitura de verdade (do cabeçalho até a barra inferior): a página do zoom tem exatamente esse tamanho
+        const cab = document.querySelector('.cabecalho')?.getBoundingClientRect().bottom ?? area.y;
+        const barra = document.querySelector('[data-controles]')?.getBoundingClientRect().top ?? area.y + area.h;
+        const real: Caixa = { x: 0, y: cab, w: document.documentElement.clientWidth, h: barra - cab };
+        if (Math.abs(real.y - pagina.y) + Math.abs(real.h - pagina.h) + Math.abs(real.w - pagina.w) > 0.5 && real.h > 100) {
+          pagina = real;
+          l.ajustar(real);
+          refazer();
+        }
+        // a página do zoom: só a parte visível do leitor, na mesma posição de rolagem
+        leitorEl = leitor;
+        topoDaCopia = leitor.getBoundingClientRect().top;
+        copia = copiaVisivel(leitor, { x: pagina.x, y: pagina.y }, pagina);
+        l.base.append(copia);
         if (cena.dataset.esperando) {
           delete cena.dataset.esperando;
           cena.getAnimations({ subtree: true }).forEach((a) => a.play());
@@ -362,16 +379,34 @@ function abrirNoCelular(capa: HTMLElement, href: string, cena: HTMLElement, fund
     cena.dataset.esperando = 'sim';
     cena.getAnimations({ subtree: true }).forEach((a) => a.pause());
   }, 370);
+  // a barra inferior entra com um fade nos últimos 200 ms do zoom: ele termina com ela já no lugar
+  const total = Number(anim.effect?.getComputedTiming().endTime ?? 2000);
+  let barra: Animation[] | null = null;
+  // A cada quadro: a cópia acompanha a rolagem real do leitor (se ele ainda se acomodar, a troca continua invisível)
+  const acompanhar = () => {
+    if (!cena.isConnected) return;
+    const agora = Number(anim.currentTime ?? 0);
+    if (agora >= zoom) cena.dataset.fase = 'zoom';
+    if (!barra && leitorPronto && agora >= total - 200)
+      barra = [...document.querySelectorAll<HTMLElement>('[data-controles]')].map((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }));
+    if (copia && leitorEl) {
+      const dy = leitorEl.getBoundingClientRect().top - topoDaCopia;
+      copia.style.transform = dy ? `translateY(${dy}px)` : '';
+    }
+    requestAnimationFrame(acompanhar);
+  };
+  requestAnimationFrame(acompanhar);
   anim.finished.then(() =>
     requestAnimationFrame(() => {
       performance.mark('capa:fim');
       terminar(cena);
-      // a barra inferior aparece com um fade curto
-      document.querySelectorAll<HTMLElement>('[data-controles]').forEach((el) => {
+      barra?.forEach((a) => a.cancel());
+      // a linha de progresso (e a barra, se ainda não entrou) aparecem com um fade curto, depois da animação
+      document.querySelectorAll<HTMLElement>(barra ? '.livro__progresso' : '[data-controles], .livro__progresso').forEach((el) => {
         const a = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
         a.finished.then(() => a.cancel(), () => {});
       });
     }),
   );
 }
-const M_CELULAR = 5;
+
