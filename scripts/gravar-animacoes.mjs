@@ -1,0 +1,194 @@
+/**
+ * Grava as animações do livro e mede cada quadro (lista de defeitos do CLAUDE.md).
+ *
+ *   node scripts/gravar-animacoes.mjs <pasta> [lento] [casos separados por vírgula]
+ *
+ * Casos: computador-abrir, computador-fechar, celular-abrir, celular-fechar
+ * (computador 1366 x 768; celular: iPhone 13, 390 x 844), nos temas claro e escuro.
+ * "lento": CPU 4x mais lenta (teste completo).
+ *
+ * Saída em capturas/<pasta>/: <caso>-<tema>.webm, quadros-<caso>-<tema>/ (24 por
+ * segundo) e medidas.json. Para cada animação, quadro a quadro (requestAnimationFrame):
+ *   - o livro (folhas, páginas, capa) inteiro dentro da tela;
+ *   - salto: posição ou tamanho do livro mudando mais de 8% entre quadros seguidos;
+ *   - quadro vazio: a cena existe, mas sem livro à vista;
+ *   - proporção e tamanho do livro (altura de cada página e da tela);
+ *   - quadros por segundo e tarefas longas (acima de 50 ms);
+ *   - nos vídeos: clarão branco no tema escuro, e o salto entre o último quadro
+ *     da animação e o primeiro da tela seguinte.
+ * Chromium da máquina: PW_CHROMIUM=/caminho/do/chrome; Playwright com ffmpeg: PW_VIDEO=/caminho/playwright/index.mjs
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+const { chromium, devices } = await import(process.env.PW_VIDEO || 'playwright');
+
+const [, , pasta = 'agora', modo = '', lista = ''] = process.argv;
+const LENTO = modo === 'lento';
+const BASE = process.env.BASE_URL || 'http://localhost:4321/descomplicando-ipv6/';
+const dir = `capturas/${pasta}`;
+mkdirSync(dir, { recursive: true });
+
+const pronto = (p) => p.waitForFunction(() => document.querySelector('[data-livro]')?.dataset.pronto === 'true' && !document.querySelector('.abrindo'), null, { timeout: 30000 });
+const naCapa = (p) => p.waitForFunction(() => location.pathname.endsWith('/descomplicando-ipv6/') && !document.querySelector('.abrindo'), null, { timeout: 15000 });
+
+/** Sonda no navegador: mede cada quadro enquanto existir uma cena (.abrindo). */
+function sonda() {
+  const w = window;
+  w.__medidas = { quadros: [], longas: [] };
+  try {
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__medidas.longas.push({ t: e.startTime, d: e.duration }))).observe({ type: 'longtask', buffered: false });
+  } catch {}
+  const passo = () => {
+    const cena = document.querySelector('.abrindo');
+    if (cena) {
+      const partes = [...cena.querySelectorAll('.abrindo__folha, .celular__base, .fechando__base, .abrindo__moldura, .fechando__livro')].filter((el) => {
+        const cs = getComputedStyle(el);
+        return cs.visibility !== 'hidden' && Number(cs.opacity) > 0.01;
+      });
+      // a metade recortada (clip-path) conta só a parte visível, a da direita
+      const rs = partes
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return el.classList.contains('fechando__base') ? new DOMRect(r.left + r.width / 2, r.top, r.width / 2, r.height) : r;
+        })
+        .filter((r) => r.width > 1 && r.height > 1);
+      const pagina = cena.querySelector('.abrindo__folha');
+      const rp = pagina?.getBoundingClientRect();
+      const u = rs.length
+        ? { x: Math.min(...rs.map((r) => r.left)), y: Math.min(...rs.map((r) => r.top)), r: Math.max(...rs.map((r) => r.right)), b: Math.max(...rs.map((r) => r.bottom)) }
+        : null;
+      // no zoom final do celular, a página passa a ocupar a tela: aí o livro pode sair dela
+      w.__medidas.quadros.push({ t: performance.now(), u, vw: innerWidth, vh: innerHeight, folha: rp ? { w: rp.width, h: rp.height } : null, zoom: cena.dataset.fase === 'zoom' });
+    }
+    requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
+
+/** Resumo das medidas de uma animação. */
+function resumir(m) {
+  const q = m.quadros;
+  if (!q.length) return { quadros: 0 };
+  const t0 = q[0].t;
+  const t1 = q.at(-1).t;
+  const fora = [];
+  const saltos = [];
+  const vazios = [];
+  let maiorAltura = 0;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i];
+    if (!a.u) {
+      vazios.push(Math.round(a.t - t0));
+      continue;
+    }
+    if (!a.zoom && (a.u.x < -1 || a.u.y < -1 || a.u.r > a.vw + 1 || a.u.b > a.vh + 1)) fora.push(Math.round(a.t - t0));
+    maiorAltura = Math.max(maiorAltura, (a.u.b - a.u.y) / a.vh);
+    const b = q[i - 1];
+    if (b?.u) {
+      const dx = Math.abs(a.u.x - b.u.x) / a.vw;
+      const dy = Math.abs(a.u.y - b.u.y) / a.vh;
+      const dw = Math.abs(a.u.r - a.u.x - (b.u.r - b.u.x)) / a.vw;
+      const dh = Math.abs(a.u.b - a.u.y - (b.u.b - b.u.y)) / a.vh;
+      const maior = Math.max(dx, dy, dw, dh);
+      if (maior > 0.08) saltos.push({ t: Math.round(a.t - t0), maior: +maior.toFixed(3) });
+    }
+  }
+  const intervalos = q.slice(1).map((a, i) => a.t - q[i].t);
+  const longas = m.longas.filter((l) => l.t + l.d >= t0 && l.t <= t1);
+  return {
+    quadros: q.length,
+    duracaoMs: Math.round(t1 - t0),
+    fps: +(((q.length - 1) * 1000) / Math.max(1, t1 - t0)).toFixed(1),
+    piorIntervaloMs: Math.round(Math.max(0, ...intervalos)),
+    tarefasLongas: longas.map((l) => Math.round(l.d)),
+    foraDaTela: fora,
+    saltos,
+    vazios,
+    maiorAlturaDoLivro: +maiorAltura.toFixed(2),
+  };
+}
+
+const casos = {
+  'computador-abrir': ['computador', async (p) => {
+    await p.goto(BASE); await p.waitForLoadState('networkidle'); await p.waitForTimeout(800);
+    await p.evaluate(sonda);
+    await p.locator('.capa__frente').click(); await pronto(p);
+  }],
+  'computador-fechar': ['computador', async (p) => {
+    await p.goto(BASE + 'manual/parte-3/3-5-representacao-e-abreviacao-de-enderecos/'); await pronto(p); await p.waitForTimeout(1500);
+    await p.evaluate(sonda);
+    await p.locator('.cabecalho .marca').first().click(); await naCapa(p);
+  }],
+  'celular-abrir': ['celular', async (p) => {
+    await p.goto(BASE); await p.waitForLoadState('networkidle'); await p.waitForTimeout(800);
+    await p.evaluate(sonda);
+    await p.locator('.capa__frente').click(); await pronto(p);
+  }],
+  'celular-fechar': ['celular', async (p) => {
+    await p.goto(BASE + 'manual/parte-2/2-2-por-que-o-ipv6-surgiu/'); await pronto(p); await p.waitForTimeout(1500);
+    await p.evaluate(sonda);
+    await p.locator('.cabecalho .marca').first().click(); await naCapa(p);
+  }],
+};
+
+/** Vídeo: clarão (fração de pixels quase brancos) e o maior salto entre quadros seguidos no fim. */
+function analisarVideo(pastaQuadros, escuro) {
+  const py = `
+import glob, json, sys
+from PIL import Image, ImageChops
+fs = sorted(glob.glob(sys.argv[1] + '/*.png'))
+brancos = []
+difs = []
+ant = None
+for f in fs:
+    im = Image.open(f).convert('L').resize((160, 280))
+    h = im.histogram()
+    brancos.append(sum(h[235:]) / (160 * 280))
+    if ant is not None:
+        difs.append(sum(ImageChops.difference(ant, im).histogram()[24:]) / (160 * 280))
+    ant = im
+print(json.dumps({'brancoMax': round(max(brancos), 3), 'difs': [round(d, 3) for d in difs]}))
+`;
+  const r = JSON.parse(execFileSync('python3', ['-c', py, pastaQuadros]).toString());
+  return { claraoBranco: escuro ? r.brancoMax : undefined, diferencasEntreQuadros: r.difs };
+}
+
+const executablePath = process.env.PW_CHROMIUM;
+const b = await chromium.launch(executablePath ? { executablePath } : {});
+const resultado = {};
+const escolhidos = lista ? lista.split(',') : Object.keys(casos);
+for (const tema of ['claro', 'escuro']) {
+  for (const nome of escolhidos) {
+    const [aparelho, roteiro] = casos[nome];
+    const tam = aparelho === 'computador' ? { width: 1366, height: 768 } : { width: 390, height: 664 };
+    const opcoes = aparelho === 'computador' ? { viewport: tam } : { ...devices['iPhone 13'], deviceScaleFactor: 1 };
+    const tmp = `${dir}/tmp-${nome}-${tema}`;
+    const ctx = await b.newContext({ ...opcoes, colorScheme: tema === 'claro' ? 'light' : 'dark', recordVideo: { dir: tmp, size: tam } });
+    const p = await ctx.newPage();
+    const erros = [];
+    p.on('pageerror', (e) => erros.push(String(e)));
+    p.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
+    if (LENTO) {
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    }
+    // a sonda sobrevive à troca de página (o roteador troca só o <body>)
+    await roteiro(p);
+    const medidas = await p.evaluate(() => window.__medidas ?? { quadros: [], longas: [] });
+    await p.waitForTimeout(700);
+    await ctx.close();
+    const [arq] = readdirSync(tmp);
+    const video = `${dir}/${nome}-${tema}.webm`;
+    renameSync(`${tmp}/${arq}`, video);
+    rmSync(tmp, { recursive: true, force: true });
+    const quadros = `${dir}/quadros-${nome}-${tema}`;
+    rmSync(quadros, { recursive: true, force: true });
+    mkdirSync(quadros, { recursive: true });
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-vf', 'fps=24', `${quadros}/%03d.png`]);
+    resultado[`${nome}-${tema}`] = { ...resumir(medidas), video: analisarVideo(quadros, tema === 'escuro'), erros };
+    const r = resultado[`${nome}-${tema}`];
+    console.log(`${nome}-${tema}: ${r.quadros} quadros, ${r.duracaoMs} ms, ${r.fps} q/s, fora da tela ${r.foraDaTela?.length ?? 0}, saltos ${r.saltos?.length ?? 0}, vazios ${r.vazios?.length ?? 0}, altura máx ${r.maiorAlturaDoLivro}, longas [${r.tarefasLongas}], branco ${r.video.claraoBranco ?? '-'}, erros ${erros.length}`);
+  }
+}
+await b.close();
+writeFileSync(`${dir}/medidas.json`, JSON.stringify(resultado, null, 2));
