@@ -132,6 +132,7 @@ const etapas = [
   import { lerLidas } from '../scripts/lidas';
   import { prefetch } from 'astro:prefetch';
   import { abrirLivro } from '../scripts/abertura';
+  import { guardarLugarDaCapa } from '../scripts/fechar';
 
   /** O manual já fica baixado: ao abrir o livro, o leitor é montado sem esperar a rede. */
   function adiantarLeitor() {
@@ -188,10 +189,17 @@ const etapas = [
     });
   }
 
+  /** O lugar da capa fica guardado: ao fechar o manual, o livro vai direto para ele (scripts/fechar.ts). */
+  function guardarCapa() {
+    document.fonts.ready.then(() => requestAnimationFrame(guardarLugarDaCapa));
+  }
+  window.addEventListener('resize', () => document.querySelector('[data-capa]') && guardarCapa(), { passive: true });
+
   document.addEventListener('astro:page-load', () => {
     prepararMarcador();
     prepararAbertura();
     adiantarLeitor();
+    guardarCapa();
   });
 </script>
 

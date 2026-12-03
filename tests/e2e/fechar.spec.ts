@@ -100,3 +100,75 @@ test('computador, reduzir movimento: só um fade até a página inicial', async 
   await expect(page.locator('.fechando')).toHaveCount(0, { timeout: 3_000 });
   await expect(page.locator('.capa__frente')).toBeVisible();
 });
+
+/** Quadro a quadro: a página da direita (papel) do livro que fecha e a capa real da página inicial. */
+async function amostrarFormato(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __formato: { t: number; papel: number[] | null; capa: number[] | null; capaVisivel: boolean }[] };
+    w.__formato = [];
+    const t0 = performance.now();
+    const caixa = (el: Element | null) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height];
+    };
+    const passo = () => {
+      const cena = document.querySelector('.fechando');
+      const capa = document.querySelector('.capa__frente');
+      if (cena) w.__formato.push({ t: performance.now() - t0, papel: caixa(cena.querySelector('.fechando__papel')), capa: caixa(capa), capaVisivel: !!capa && getComputedStyle(capa).visibility !== 'hidden' });
+      if (performance.now() - t0 < 4000) requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  });
+}
+type Formato = { t: number; papel: number[] | null; capa: number[] | null; capaVisivel: boolean };
+
+async function conferirFormato(page: Page) {
+  await expect(page).toHaveURL(/\/descomplicando-ipv6\/$/);
+  await expect(page.locator('.fechando')).toHaveCount(0, { timeout: 5_000 });
+  const a: Formato[] = (await page.evaluate(() => (window as unknown as { __formato: Formato[] }).__formato)).filter((x) => x.papel);
+  const vh = page.viewportSize()!.height;
+  const t0 = a[0].t;
+  const fim = a.at(-1)!;
+  // cerca de 1,1 s, sem pausa: do começo ao pouso, o livro muda em todos os quadros (no máximo 2 iguais seguidos fora da fase em que a folha fecha)
+  expect(fim.t - t0).toBeLessThan(1500);
+  // do livro pequeno até começar o pouso: formato de livro (mais alto que largo, proporção da capa) e no máximo 60% da altura da tela
+  const pequeno = a.filter((x) => x.t - t0 > 320 && x.t - t0 < 640);
+  expect(pequeno.length).toBeGreaterThan(5);
+  for (const x of pequeno) {
+    const [, , largura, altura] = x.papel!;
+    expect(altura, `altura em ${Math.round(x.t - t0)} ms`).toBeGreaterThan(largura);
+    expect(Math.abs(largura / altura - 0.71), `proporção em ${Math.round(x.t - t0)} ms`).toBeLessThan(0.03);
+    expect(altura / vh, `tamanho em ${Math.round(x.t - t0)} ms`).toBeLessThanOrEqual(0.6);
+  }
+  // o pouso: a página do livro fechado termina exatamente sobre a capa real
+  for (let i = 0; i < 4; i++) expect(Math.abs(fim.papel![i] - fim.capa![i]), `coordenada ${i}`).toBeLessThanOrEqual(1.5);
+  // sem pausa no caminho até a capa: a posição muda em todos os quadros do pouso
+  const pouso = a.filter((x) => x.t - t0 > 680 && x.t < fim.t - 40);
+  let parados = 0;
+  for (let i = 1; i < pouso.length; i++) {
+    const igual = pouso[i].papel!.every((v, k) => Math.abs(v - pouso[i - 1].papel![k]) < 0.5);
+    parados = igual ? parados + 1 : 0;
+    expect(parados, `parado em ${Math.round(pouso[i].t - t0)} ms`).toBeLessThan(3);
+  }
+}
+
+test('computador: o livro que fecha tem formato de livro (proporção da capa, até 60% da tela) e vai direto, sem pausa, até a capa', async ({ page }, info) => {
+  test.skip(ehCelular(info.project.name), 'no celular: abrir e fechar do celular');
+  // vindo da página inicial: o lugar da capa fica guardado
+  await page.goto('./');
+  await page.waitForLoadState('networkidle');
+  await page.locator('.capa__frente').click();
+  await expect(page).toHaveURL(/manual/, { timeout: 8_000 });
+  await esperarLivro(page);
+  await expect(page.locator('.abrindo')).toHaveCount(0, { timeout: 6_000 });
+  await amostrarFormato(page);
+  await page.locator('.cabecalho .marca').first().click();
+  await conferirFormato(page);
+  // entrando direto no leitor (sem o lugar da capa guardado)
+  await page.evaluate(() => sessionStorage.clear());
+  await irParaSecao(page, 'manual/parte-2/2-1-o-que-e-ipv6/');
+  await amostrarFormato(page);
+  await page.locator('.cabecalho .marca').first().click();
+  await conferirFormato(page);
+});

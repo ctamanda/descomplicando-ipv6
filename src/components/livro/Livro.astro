@@ -85,6 +85,7 @@ const entradas = livro.ordem.map((p) => ({
       data-aba={livro.pagina.aba}
       data-versao={VERSAO}
       data-imagem-capa={capaFechar}
+      data-proporcao-capa={(imagemCapa.width / imagemCapa.height).toFixed(4)}
       data-parte={parte}
       data-cor-parte={corParte}
       data-anterior={anterior.href}

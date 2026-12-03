@@ -341,10 +341,39 @@
 html[data-fechando-capa] .capa__livro {
   visibility: hidden;
 }
-.fechando__base {
+/* O livro do fechar no computador: páginas do tamanho da capa da página
+   inicial, na cor do papel do tema; a pose (posição e escala) vem do script */
+.fechando__palco {
+  inset: 0;
+  perspective: 1800px;
+}
+.fechando__livro {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.fechando__livro > * {
   position: absolute;
   top: 0;
-  clip-path: inset(-120px -120px -120px 50%);
+}
+/* a página da direita: como o miolo da capa da página inicial (a borda das folhas à direita) */
+.fechando__papel {
+  background: var(--pagina);
+  border-radius: 3px 8px 8px 3px;
+  box-shadow: var(--sombra-livro), 1px 0 0 var(--linha), 3px 0 0 var(--pagina), 4px 0 0 var(--linha), 6px 0 0 var(--pagina), 7px 0 0 var(--linha);
+}
+.fechando .abrindo__face {
+  background: var(--pagina);
+  border-radius: 3px 8px 8px 3px;
+}
+.fechando .abrindo__face--verso {
+  border-radius: 8px 3px 3px 8px;
+}
+.fechando .abrindo__imagem {
+  border-radius: 3px 8px 8px 3px;
 }
 
 

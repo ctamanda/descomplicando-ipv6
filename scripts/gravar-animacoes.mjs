@@ -41,7 +41,7 @@ function sonda() {
   const passo = () => {
     const cena = document.querySelector('.abrindo');
     if (cena) {
-      const partes = [...cena.querySelectorAll('.abrindo__folha, .celular__base, .fechando__base, .abrindo__moldura, .fechando__livro')].filter((el) => {
+      const partes = [...cena.querySelectorAll('.abrindo__folha, .celular__base, .fechando__base, .abrindo__moldura, .fechando__papel')].filter((el) => {
         const cs = getComputedStyle(el);
         return cs.visibility !== 'hidden' && Number(cs.opacity) > 0.01;
       });
@@ -90,7 +90,10 @@ function resumir(m) {
       const dw = Math.abs(a.u.r - a.u.x - (b.u.r - b.u.x)) / a.vw;
       const dh = Math.abs(a.u.b - a.u.y - (b.u.b - b.u.y)) / a.vh;
       const maior = Math.max(dx, dy, dw, dh);
-      if (maior > 0.08) saltos.push({ t: Math.round(a.t - t0), maior: +maior.toFixed(3) });
+      // a variação também é medida por quadro de 16,7 ms (60 q/s): num quadro perdido pelo
+      // ambiente (mais longo), o livro anda mais sem que a animação tenha um salto
+      const por16ms = (maior * 16.7) / Math.max(16.7, a.t - b.t);
+      if (maior > 0.08) saltos.push({ t: Math.round(a.t - t0), maior: +maior.toFixed(3), intervaloMs: Math.round(a.t - b.t), por16ms: +por16ms.toFixed(3) });
     }
   }
   const intervalos = q.slice(1).map((a, i) => a.t - q[i].t);
@@ -103,6 +106,7 @@ function resumir(m) {
     tarefasLongas: longas.map((l) => Math.round(l.d)),
     foraDaTela: fora,
     saltos,
+    saltosA60qps: saltos.filter((x) => x.por16ms > 0.08).length,
     vazios,
     maiorAlturaDoLivro: +maiorAltura.toFixed(2),
   };
@@ -187,7 +191,7 @@ for (const tema of ['claro', 'escuro']) {
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-vf', 'fps=24', `${quadros}/%03d.png`]);
     resultado[`${nome}-${tema}`] = { ...resumir(medidas), video: analisarVideo(quadros, tema === 'escuro'), erros };
     const r = resultado[`${nome}-${tema}`];
-    console.log(`${nome}-${tema}: ${r.quadros} quadros, ${r.duracaoMs} ms, ${r.fps} q/s, fora da tela ${r.foraDaTela?.length ?? 0}, saltos ${r.saltos?.length ?? 0}, vazios ${r.vazios?.length ?? 0}, altura máx ${r.maiorAlturaDoLivro}, longas [${r.tarefasLongas}], branco ${r.video.claraoBranco ?? '-'}, erros ${erros.length}`);
+    console.log(`${nome}-${tema}: ${r.quadros} quadros, ${r.duracaoMs} ms, ${r.fps} q/s, fora da tela ${r.foraDaTela?.length ?? 0}, saltos ${r.saltos?.length ?? 0} (a 60 q/s: ${r.saltosA60qps ?? 0}), vazios ${r.vazios?.length ?? 0}, altura máx ${r.maiorAlturaDoLivro}, longas [${r.tarefasLongas}], branco ${r.video.claraoBranco ?? '-'}, erros ${erros.length}`);
   }
 }
 await b.close();
