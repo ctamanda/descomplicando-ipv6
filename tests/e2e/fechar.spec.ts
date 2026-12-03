@@ -106,6 +106,7 @@ async function amostrarFormato(page: Page) {
   await page.evaluate(() => {
     const w = window as unknown as { __formato: { t: number; papel: number[] | null; capa: number[] | null; capaVisivel: boolean }[] };
     w.__formato = [];
+    performance.clearMarks('fechar:comeca');
     const t0 = performance.now();
     const caixa = (el: Element | null) => {
       if (!el) return null;
@@ -115,7 +116,9 @@ async function amostrarFormato(page: Page) {
     const passo = () => {
       const cena = document.querySelector('.fechando');
       const capa = document.querySelector('.capa__frente');
-      if (cena) w.__formato.push({ t: performance.now() - t0, papel: caixa(cena.querySelector('.fechando__papel')), capa: caixa(capa), capaVisivel: !!capa && getComputedStyle(capa).visibility !== 'hidden' });
+      // t: desde o começo do movimento (a marca do fechar.ts), não do primeiro quadro amostrado
+      const inicio = performance.getEntriesByName('fechar:comeca').at(-1)?.startTime;
+      if (cena) w.__formato.push({ t: inicio === undefined ? -1 : performance.now() - inicio, papel: caixa(cena.querySelector('.fechando__papel')), capa: caixa(capa), capaVisivel: !!capa && getComputedStyle(capa).visibility !== 'hidden' });
       if (performance.now() - t0 < 4000) requestAnimationFrame(passo);
     };
     requestAnimationFrame(passo);
@@ -126,9 +129,9 @@ type Formato = { t: number; papel: number[] | null; capa: number[] | null; capaV
 async function conferirFormato(page: Page) {
   await expect(page).toHaveURL(/\/descomplicando-ipv6\/$/);
   await expect(page.locator('.fechando')).toHaveCount(0, { timeout: 5_000 });
-  const a: Formato[] = (await page.evaluate(() => (window as unknown as { __formato: Formato[] }).__formato)).filter((x) => x.papel);
+  const a: Formato[] = (await page.evaluate(() => (window as unknown as { __formato: Formato[] }).__formato)).filter((x) => x.papel && x.t >= 0);
   const vh = page.viewportSize()!.height;
-  const t0 = a[0].t;
+  const t0 = 0; // o começo do movimento
   const fim = a.at(-1)!;
   // cerca de 1,1 s, sem pausa: do começo ao pouso, o livro muda em todos os quadros (no máximo 2 iguais seguidos fora da fase em que a folha fecha)
   expect(fim.t - t0).toBeLessThan(1500);

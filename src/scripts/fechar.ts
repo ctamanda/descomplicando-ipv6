@@ -283,6 +283,7 @@ export function fecharNoComputador(livro: HTMLElement, href: string, dupla: bool
   requestAnimationFrame(() => requestAnimationFrame(comecar));
 
   function comecar() {
+    performance.mark('fechar:comeca');
     // 1) abas, barra e o leitor somem; a dupla vira um livro aberto pequeno, no formato da capa
     // o fundo cobre o leitor no mesmo tempo em que o texto da cópia some (nada de texto por trás do livro)
     fundo.animate([{ opacity: 0 }, { opacity: 1 }], {
