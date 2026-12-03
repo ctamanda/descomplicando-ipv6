@@ -103,7 +103,7 @@ Feito uma vez, no fim da noite, no estado final do site.
 **Testes automáticos** (`npm run build` e `npm test`: Vitest e Playwright em 1920 x 1080, 1366 x 768 e 390 x 844, claro e escuro):
 
 - local: 52 testes de unidade passaram; de ponta a ponta, 739 passaram, 191 foram pulados (não valem naquele tamanho de tela) e 4 falharam. As 4 falhas eram o teste novo do formato do fechar no computador, que ficava instável com a máquina carregada (a troca de página segura quadros e atrasa o começo da animação). Isso já tinha feito a publicação dos itens 1, 2 e 5 ser pulada no GitHub. O teste foi corrigido (commit `3bd0039`: tempo da própria animação, pose lida da animação) e passou 100 vezes em 100 com 4 processos ao mesmo tempo;
-- GitHub (deploy): em andamento no momento deste commit; o resultado final fica no próximo commit deste relatório.
+- GitHub, no último commit do site e do relatório (`0933926`): 743 testes de ponta a ponta passaram, nenhum instável, e o deploy do GitHub Pages terminou sem erro. As publicações de cada item: item 3 publicado em `7cec55e`; itens 1, 2 e 5 publicados juntos em `e7f2e76` (a execução do item 2 tinha parado no teste instável do fechar, já corrigido; nada pior ficou publicado nesse meio tempo, o site seguiu na versão anterior).
 
 **Fluidez com a CPU 4x mais lenta** (Chromium sem placa de vídeo, sem gravar vídeo; `scripts/gravar-animacoes.mjs lento`):
 
