@@ -1243,3 +1243,101 @@
     animation: none;
   }
 }
+
+/* ======================================================================
+   Acabamento do tema escuro no computador (livro de duas páginas): a página
+   se destaca da mesa, as bordas das folhas são discretas e as caixas têm
+   cores suaves, como no tema claro. Só cores: layout, tamanhos e fontes não
+   mudam, e o tema claro fica como está. A classe js fica no próprio <html>
+   (o :root), por isso :root.js e não ":root .js".
+   ====================================================================== */
+@media screen and (min-width: 64rem) {
+
+  /* 2. Página e fundo: a página se destaca da mesa, e o livro tem volume (sombra suave) */
+  :root[data-theme='escuro'] {
+    --mesa: #0b1f3a;
+    --pagina: #132c4f;
+    /* 4. Texto do corpo sem branco puro (os títulos continuam brancos) */
+    --texto: #dfe7f1;
+  }
+  :root[data-theme='escuro'].js .livro {
+    box-shadow: 0 24px 48px rgb(0 0 0 / 0.45);
+  }
+  /* 1. Bordas das folhas: tons de azul próximos da página, mais escuros na borda de fora, sem branco */
+  :root[data-theme='escuro'].js .livro__pilha--esq {
+    background:
+      linear-gradient(to right, rgb(0 0 0 / 0.3), transparent 70%),
+      repeating-linear-gradient(90deg, #1f3d66 0 1px, #17345a 1px 3px);
+    border-color: #0d2442;
+  }
+  :root[data-theme='escuro'].js .livro__pilha--dir {
+    background:
+      linear-gradient(to left, rgb(0 0 0 / 0.3), transparent 70%),
+      repeating-linear-gradient(90deg, #1f3d66 0 1px, #17345a 1px 3px);
+    border-color: #0d2442;
+  }
+  /* 3. Dobra do meio: sombra em degradê (uns 40 px para cada lado) com o vinco no centro */
+  :root[data-theme='escuro'].js .livro[data-colunas='2']::after {
+    left: calc(50% - 40px);
+    width: 80px;
+    background: linear-gradient(90deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.35) calc(50% - 0.5px), var(--linha) calc(50% - 0.5px) calc(50% + 0.5px), rgb(0 0 0 / 0.35) calc(50% + 0.5px), rgb(0 0 0 / 0));
+  }
+  /* 5. Abas: tons suaves da identidade; a aba atual com a cor cheia */
+  :root[data-theme='escuro'] .aba--sumario:not(.aba--atual) { background: #163d2c; color: #7fdca8; }
+  :root[data-theme='escuro'] .aba--parte:not(.aba--atual) { background: #17365f; color: #9cc3ee; }
+  :root[data-theme='escuro'] .aba--apendice:not(.aba--atual) { background: #3a3216; color: #f2b705; }
+  :root[data-theme='escuro'] .aba--sumario.aba--atual { background: #2fb36a; color: #08321b; }
+  :root[data-theme='escuro'] .aba--parte.aba--atual { background: #2f6db3; color: #ffffff; }
+  :root[data-theme='escuro'] .aba--apendice.aba--atual { background: #f2b705; color: #123c6b; }
+  /* 6. Caixas do texto: a borda colorida da esquerda e um fundo bem leve da mesma família */
+  :root[data-theme='escuro'] .bloco--atencao { background: rgb(242 183 5 / 0.1); }
+  :root[data-theme='escuro'] .bloco--sabia { background: rgb(255 255 255 / 0.04); }
+  :root[data-theme='escuro'] .bloco--praticar,
+  :root[data-theme='escuro'] .bloco--conceito { background: rgb(47 179 106 / 0.1); }
+  :root[data-theme='escuro'] .bloco--exemplo { background: rgb(93 127 168 / 0.12); }
+}
+@media screen and (min-width: 64rem) and (prefers-color-scheme: dark) {
+
+  /* 2. Página e fundo: a página se destaca da mesa, e o livro tem volume (sombra suave) */
+  :root:not([data-theme='claro']) {
+    --mesa: #0b1f3a;
+    --pagina: #132c4f;
+    /* 4. Texto do corpo sem branco puro (os títulos continuam brancos) */
+    --texto: #dfe7f1;
+  }
+  :root:not([data-theme='claro']).js .livro {
+    box-shadow: 0 24px 48px rgb(0 0 0 / 0.45);
+  }
+  /* 1. Bordas das folhas: tons de azul próximos da página, mais escuros na borda de fora, sem branco */
+  :root:not([data-theme='claro']).js .livro__pilha--esq {
+    background:
+      linear-gradient(to right, rgb(0 0 0 / 0.3), transparent 70%),
+      repeating-linear-gradient(90deg, #1f3d66 0 1px, #17345a 1px 3px);
+    border-color: #0d2442;
+  }
+  :root:not([data-theme='claro']).js .livro__pilha--dir {
+    background:
+      linear-gradient(to left, rgb(0 0 0 / 0.3), transparent 70%),
+      repeating-linear-gradient(90deg, #1f3d66 0 1px, #17345a 1px 3px);
+    border-color: #0d2442;
+  }
+  /* 3. Dobra do meio: sombra em degradê (uns 40 px para cada lado) com o vinco no centro */
+  :root:not([data-theme='claro']).js .livro[data-colunas='2']::after {
+    left: calc(50% - 40px);
+    width: 80px;
+    background: linear-gradient(90deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.35) calc(50% - 0.5px), var(--linha) calc(50% - 0.5px) calc(50% + 0.5px), rgb(0 0 0 / 0.35) calc(50% + 0.5px), rgb(0 0 0 / 0));
+  }
+  /* 5. Abas: tons suaves da identidade; a aba atual com a cor cheia */
+  :root:not([data-theme='claro']) .aba--sumario:not(.aba--atual) { background: #163d2c; color: #7fdca8; }
+  :root:not([data-theme='claro']) .aba--parte:not(.aba--atual) { background: #17365f; color: #9cc3ee; }
+  :root:not([data-theme='claro']) .aba--apendice:not(.aba--atual) { background: #3a3216; color: #f2b705; }
+  :root:not([data-theme='claro']) .aba--sumario.aba--atual { background: #2fb36a; color: #08321b; }
+  :root:not([data-theme='claro']) .aba--parte.aba--atual { background: #2f6db3; color: #ffffff; }
+  :root:not([data-theme='claro']) .aba--apendice.aba--atual { background: #f2b705; color: #123c6b; }
+  /* 6. Caixas do texto: a borda colorida da esquerda e um fundo bem leve da mesma família */
+  :root:not([data-theme='claro']) .bloco--atencao { background: rgb(242 183 5 / 0.1); }
+  :root:not([data-theme='claro']) .bloco--sabia { background: rgb(255 255 255 / 0.04); }
+  :root:not([data-theme='claro']) .bloco--praticar,
+  :root:not([data-theme='claro']) .bloco--conceito { background: rgb(47 179 106 / 0.1); }
+  :root:not([data-theme='claro']) .bloco--exemplo { background: rgb(93 127 168 / 0.12); }
+}
