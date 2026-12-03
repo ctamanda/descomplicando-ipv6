@@ -146,8 +146,10 @@
       0 50px 90px -40px rgb(18 60 107 / 0.3);
   }
   /* Enquanto a capa abre (abertura.ts), o livro espera por baixo dela, já montado
-     e escondido; as abas ficam à vista, paradas (a cena tem uma cópia do livro) */
+     e medido, mas invisível por inteiro (moldura, sombra, dobra, bordas das folhas
+     e abas): atrás do livro animado só aparece o fundo da tela */
   html[data-abrindo-capa] body .livro {
+    visibility: hidden;
     background: transparent;
     box-shadow: none;
   }
@@ -1276,12 +1278,6 @@
       repeating-linear-gradient(90deg, #1f3d66 0 1px, #17345a 1px 3px);
     border-color: #0d2442;
   }
-  /* 3. Dobra do meio: sombra em degradê (uns 40 px para cada lado) com o vinco no centro */
-  :root[data-theme='escuro'].js .livro[data-colunas='2']::after {
-    left: calc(50% - 40px);
-    width: 80px;
-    background: linear-gradient(90deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.35) calc(50% - 0.5px), var(--linha) calc(50% - 0.5px) calc(50% + 0.5px), rgb(0 0 0 / 0.35) calc(50% + 0.5px), rgb(0 0 0 / 0));
-  }
   /* 5. Abas: tons suaves da identidade; a aba atual com a cor cheia */
   :root[data-theme='escuro'] .aba--sumario:not(.aba--atual) { background: #163d2c; color: #7fdca8; }
   :root[data-theme='escuro'] .aba--parte:not(.aba--atual) { background: #17365f; color: #9cc3ee; }
@@ -1320,12 +1316,6 @@
       linear-gradient(to left, rgb(0 0 0 / 0.3), transparent 70%),
       repeating-linear-gradient(90deg, #1f3d66 0 1px, #17345a 1px 3px);
     border-color: #0d2442;
-  }
-  /* 3. Dobra do meio: sombra em degradê (uns 40 px para cada lado) com o vinco no centro */
-  :root:not([data-theme='claro']).js .livro[data-colunas='2']::after {
-    left: calc(50% - 40px);
-    width: 80px;
-    background: linear-gradient(90deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.35) calc(50% - 0.5px), var(--linha) calc(50% - 0.5px) calc(50% + 0.5px), rgb(0 0 0 / 0.35) calc(50% + 0.5px), rgb(0 0 0 / 0));
   }
   /* 5. Abas: tons suaves da identidade; a aba atual com a cor cheia */
   :root:not([data-theme='claro']) .aba--sumario:not(.aba--atual) { background: #163d2c; color: #7fdca8; }

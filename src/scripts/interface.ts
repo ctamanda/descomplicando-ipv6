@@ -104,7 +104,13 @@ export function iniciarTema() {
   };
   botao.addEventListener('click', () => {
     const tema = temaOposto(escuroAgora());
+    // A troca é instantânea e por inteiro: as cores vêm das variáveis do :root e, no
+    // quadro da troca, nenhuma transição (nada fica no meio do caminho entre os temas).
+    // Nada é repaginado nem recriado: só as variáveis mudam.
+    raiz.classList.add('trocando-tema');
     raiz.dataset.theme = tema;
+    void getComputedStyle(raiz).color; // aplica as cores novas já sem transição
+    requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.remove('trocando-tema')));
     gravarTema(tema);
     pintar();
   });

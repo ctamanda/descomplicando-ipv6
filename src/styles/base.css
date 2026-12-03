@@ -730,3 +730,11 @@ li:has(> .marcar-lida:focus-visible) .marcador {
 [hidden] {
   display: none !important;
 }
+
+/* Troca de tema (interface.ts): por um quadro, nenhuma transição, para todas as
+   cores mudarem juntas, sem quadro com parte no tema antigo e parte no novo */
+html.trocando-tema *,
+html.trocando-tema *::before,
+html.trocando-tema *::after {
+  transition: none !important;
+}

@@ -391,7 +391,13 @@ function abrirNoCelular(capa: HTMLElement, href: string, cena: HTMLElement, fund
       barra = [...document.querySelectorAll<HTMLElement>('[data-controles]')].map((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }));
     if (copia && leitorEl) {
       const dy = leitorEl.getBoundingClientRect().top - topoDaCopia;
-      copia.style.transform = dy ? `translateY(${dy}px)` : '';
+      if (Math.abs(dy) > 100) {
+        // o leitor se mexeu além da margem da cópia (que só leva a parte visível): ela é refeita no lugar novo
+        const nova = copiaVisivel(leitorEl, { x: pagina.x, y: pagina.y }, pagina);
+        copia.replaceWith(nova);
+        copia = nova;
+        topoDaCopia = leitorEl.getBoundingClientRect().top;
+      } else copia.style.transform = dy ? `translateY(${dy}px)` : '';
     }
     requestAnimationFrame(acompanhar);
   };
@@ -399,12 +405,18 @@ function abrirNoCelular(capa: HTMLElement, href: string, cena: HTMLElement, fund
   anim.finished.then(() =>
     requestAnimationFrame(() => {
       performance.mark('capa:fim');
-      terminar(cena);
-      barra?.forEach((a) => a.cancel());
-      // a linha de progresso (e a barra, se ainda não entrou) aparecem com um fade curto, depois da animação
+      // O zoom terminou. O leitor de verdade aparece por baixo da página do zoom (idêntica a
+      // ele) e é desenhado pelo navegador; só três quadros depois a cena sai: nenhum quadro de
+      // página vazia. A linha de progresso (e a barra, se ainda não entrou) começa o fade agora.
+      delete document.documentElement.dataset.abrindoCapa;
       document.querySelectorAll<HTMLElement>(barra ? '.livro__progresso' : '[data-controles], .livro__progresso').forEach((el) => {
         const a = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
         a.finished.then(() => a.cancel(), () => {});
+      });
+      const depois = (n: number, f: () => void): void => void (n ? requestAnimationFrame(() => depois(n - 1, f)) : f());
+      depois(3, () => {
+        terminar(cena);
+        barra?.forEach((a) => a.cancel());
       });
     }),
   );
