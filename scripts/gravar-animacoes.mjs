@@ -5,7 +5,7 @@
  *
  * Casos: computador-abrir, computador-fechar, celular-abrir, celular-fechar
  * (computador 1366 x 768; celular: iPhone 13, 390 x 844), nos temas claro e escuro.
- * "lento": CPU 4x mais lenta (teste completo).
+ * "lento": CPU 4x mais lenta, sem vídeo (teste completo: fluidez e tarefas longas).
  *
  * Saída em capturas/<pasta>/: <caso>-<tema>.webm, quadros-<caso>-<tema>/ (24 por
  * segundo) e medidas.json. Para cada animação, quadro a quadro (requestAnimationFrame):
@@ -179,7 +179,8 @@ for (const tema of ['claro', 'escuro']) {
     const tam = aparelho === 'computador' ? { width: 1366, height: 768 } : { width: 390, height: 664 };
     const opcoes = aparelho === 'computador' ? { viewport: tam } : { ...devices['iPhone 13'], deviceScaleFactor: 1 };
     const tmp = `${dir}/tmp-${nome}-${tema}`;
-    const ctx = await b.newContext({ ...opcoes, colorScheme: tema === 'claro' ? 'light' : 'dark', recordVideo: { dir: tmp, size: tam } });
+    // CPU 4x mais lenta: sem gravar vídeo (a gravação pesa e distorceria a medida de fluidez)
+    const ctx = await b.newContext({ ...opcoes, colorScheme: tema === 'claro' ? 'light' : 'dark', ...(LENTO ? {} : { recordVideo: { dir: tmp, size: tam } }) });
     const p = await ctx.newPage();
     const erros = [];
     p.on('pageerror', (e) => erros.push(String(e)));
@@ -193,6 +194,12 @@ for (const tema of ['claro', 'escuro']) {
     const medidas = await p.evaluate(() => window.__medidas ?? { quadros: [], longas: [] });
     await p.waitForTimeout(700);
     await ctx.close();
+    if (LENTO) {
+      resultado[`${nome}-${tema}`] = { ...resumir(medidas), erros };
+      const r = resultado[`${nome}-${tema}`];
+      console.log(`${nome}-${tema} (CPU 4x): ${r.quadros} quadros, ${r.duracaoMs} ms, ${r.fps} q/s, pior intervalo ${r.piorIntervaloMs} ms, longas [${r.tarefasLongas}], fora da tela ${r.foraDaTela?.length ?? 0}, saltos ${r.saltos?.length ?? 0} (a 60 q/s: ${r.saltosA60qps ?? 0}), erros ${erros.length}`);
+      continue;
+    }
     const [arq] = readdirSync(tmp);
     const video = `${dir}/${nome}-${tema}.webm`;
     renameSync(`${tmp}/${arq}`, video);
