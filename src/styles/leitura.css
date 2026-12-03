@@ -250,6 +250,19 @@
   position: absolute;
   top: 0;
 }
+/* Abertura no computador: o palco ocupa a tela e o livro (páginas do tamanho
+   da capa) é posicionado pela pose (transform) */
+.abrindo__palco--tela {
+  inset: 0;
+}
+.abrindo__livro--capa {
+  inset: auto;
+  left: 0;
+  top: 0;
+}
+.abrindo__folha--direita .abrindo__face {
+  box-shadow: var(--sombra-livro);
+}
 /* Sombra do livro sobre a mesa (gradiente, sem filtro) */
 .abrindo__sombra {
   position: absolute;
@@ -271,7 +284,8 @@
 .abrindo__borda {
   transform-origin: 50% 0;
   transform: rotateX(-90deg);
-  background: repeating-linear-gradient(0deg, #ffffff 0 1px, #dbe2ea 1px 2px);
+  /* na cor do papel do tema (no claro, as mesmas cores de antes) */
+  background: repeating-linear-gradient(0deg, var(--pagina) 0 1px, var(--borda-folha) 1px 2px);
 }
 .abrindo__borda--esq {
   opacity: 0;
@@ -286,7 +300,8 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: #ffffff;
+  /* a cor do papel do tema atual (no escuro, nada de folha branca) */
+  background: var(--pagina);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   border-radius: 0 4px 4px 0;
@@ -302,8 +317,7 @@
     #0f3359;
   border-radius: 8px 2px 2px 8px;
 }
-/* A página da direita e a última folha mostram as páginas do leitor (sem cantos próprios) */
-.abrindo__folha--direita .abrindo__face,
+/* Uma folha que mostra a página do leitor (sem cantos próprios) */
 .abrindo__face--pagina {
   border-radius: 0;
   background: transparent;

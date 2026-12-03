@@ -13,6 +13,8 @@
   --texto: #1c2733;
   --texto-2: #566372;
   --linha: #dde4ec;
+  /* espessura das folhas (a borda do livro em 3D na abertura) */
+  --borda-folha: #dbe2ea;
   --titulo: var(--azul);
   --link: #1b4f8a;
   --foco: #1b4f8a;
@@ -56,6 +58,8 @@
     --texto: #e6edf5;
     --texto-2: #a9b9cb;
     --linha: #24466d;
+  --borda-folha: var(--linha);
+    --borda-folha: var(--linha);
     --titulo: #ffffff;
     --link: #a9c8ea;
     --foco: #8fb4dd;
@@ -85,6 +89,7 @@
   --texto: #e6edf5;
   --texto-2: #a9b9cb;
   --linha: #24466d;
+  --borda-folha: var(--linha);
   --titulo: #ffffff;
   --link: #a9c8ea;
   --foco: #8fb4dd;

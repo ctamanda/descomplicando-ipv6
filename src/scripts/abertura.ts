@@ -1,26 +1,25 @@
 /**
  * A abertura do livro (cerca de 2,1 s), da capa da página inicial até o
- * leitor, como no protótipo aprovado (prototipo-abertura-livro.html), num
- * movimento contínuo em 3D:
+ * leitor, num movimento contínuo em 3D (prototipo-abertura-livro.html):
  *
- *   1. a capa sai da posição da página inicial e tomba para trás até ficar
- *      deitada; o livro se levanta (rotateX diminuindo) e vem para o centro;
- *   2. a capa abre na lombada: o verso azul é a contracapa; as folhas passam
- *      em sequência rápida até o meio, cada uma caindo POR CIMA da anterior
- *      (a partir da primeira, o lado esquerdo fica branco). As folhas são
- *      brancas lisas; só a última mostra a página esquerda do leitor, e a
- *      página da direita de baixo já é a do leitor;
- *   3. o livro fica de frente e termina exatamente no tamanho e na posição da
- *      dupla do leitor, que já está montado por baixo. A cena sai sem fade (é
- *      uma cópia fiel); abas e barra inferior aparecem com um fade curto no fim.
+ *   1. a capa sai da posição da página inicial e tomba para trás; o livro se
+ *      levanta e vem para o centro, sempre no formato da capa e num tamanho
+ *      moderado (até 58% da altura da tela), inteiro dentro da tela;
+ *   2. a capa abre na lombada (o verso azul é a contracapa) e as folhas lisas,
+ *      na cor do papel do tema, passam em sequência rápida até o meio, cada uma
+ *      caindo POR CIMA da anterior; o livro anda até o centro junto;
+ *   3. de frente, as folhas lisas passam para a proporção da dupla do leitor e
+ *      o livro cresce por igual até ela, enquanto o texto do leitor (uma cópia
+ *      fiel) aparece. No último quadro a cena coincide com o leitor, que já
+ *      está montado por baixo; abas e barra inferior aparecem com um fade curto.
  *
- * No celular, o mesmo movimento com uma página só. Se o leitor ainda não
- * estiver pronto quando a capa for abrir, o livro espera fechado (deitado).
+ * Celular e tablet: veja abrirNoCelular (scripts/celular.ts). Se o leitor ainda
+ * não estiver pronto quando a capa for abrir, o livro espera fechado.
  *
  * Camadas: cada folha tem o seu translateZ dentro de um container com
- * transform-style: preserve-3d (perspective no palco); a moldura de baixo fica
- * um pouco atrás. Nada de filter ou opacity nos containers do livro (achatariam
- * o 3D): só transform nas folhas e opacity nas sombras e na moldura.
+ * transform-style: preserve-3d (perspective no palco); scale3d, para a
+ * profundidade das folhas acompanhar o tamanho. Nada de filter: só transform e
+ * opacity (opacity só nas sombras e na cópia do leitor).
  *
  * A cena fica no <html>, fora do <body>: a troca de página do roteador do Astro
  * troca só o <body>, e a cena atravessa a navegação. Com "reduzir movimento",
@@ -37,11 +36,11 @@ const CURVA_LIVRO = 'cubic-bezier(0.45, 0, 0.25, 1)';
 const CURVA_FOLHA = 'cubic-bezier(0.62, 0.02, 0.28, 1)';
 const T_FUNDO = 210; // o fundo cobre a página inicial; aí o leitor é montado por baixo
 const T_CAPA = { atraso: 380, duracao: 560 };
-const T_FOLHA = (i: number) => ({ atraso: 760 + (i - 1) * 62, duracao: 520 });
+const T_FOLHA = (i: number) => ({ atraso: 700 + (i - 1) * 55, duracao: 460 });
 const T_FADE = 200;
-const FOLHAS = 7; // folhas que passam até o meio (a capa abre antes delas)
-const Z_FOLHA = 0.15; // px entre folhas: ordem certa das camadas, sem mudar o tamanho no fim
-const PERSPECTIVA = 1700;
+const FOLHAS = 5; // folhas lisas que passam até o meio (a capa abre antes delas)
+const Z_FOLHA = 0.4; // px entre folhas: ordem certa das camadas (scale3d diminui junto com o livro)
+const PERSPECTIVA = 2200;
 
 type Caixa = { x: number; y: number; w: number; h: number };
 
@@ -176,28 +175,31 @@ export function abrirLivro(capa: HTMLElement, href: string) {
   const { livro: caixa, pagina, dupla, area } = medirLeitor();
   // celular e tablet (uma página por vez): a abertura do celular (scripts/celular.ts)
   if (!dupla) return abrirNoCelular(capa, href, cena, fundo, pronto, area, pagina, inicio);
-  const celular = !dupla && caixa === pagina;
-  // posição da página da direita (onde fica o livro fechado) dentro da dupla
-  const lx = pagina.x - caixa.x;
-  const W = caixa.w;
-  const H = caixa.h;
-  const pw = pagina.w;
-  const unidade = pw / 300; // o protótipo usa páginas de 300 px
+  // Computador. O livro, no sistema dele: cada página do tamanho da capa da página inicial.
+  // Em movimento, ele tem sempre o formato da capa, num tamanho moderado; só no fim vira o leitor.
+  const W = inicio.width;
+  const H = inicio.height;
+  const D = caixa; // a dupla do leitor (a pose final)
+  const vh = window.innerHeight;
+  const k = Math.min(0.58 * vh, D.h * 0.85) / H; // tamanho em movimento: até 58% da altura da tela
+  const cx = D.x + D.w / 2;
+  const cy = D.y + D.h / 2;
 
-  // Palco (perspective) > livro (preserve-3d, gira inteiro) > folhas (cada uma com o seu translateZ)
+  // Palco (perspective) > livro (preserve-3d, gira inteiro; origem na lombada) > folhas (cada uma com o seu translateZ)
   const palco = document.createElement('div');
-  palco.className = 'abrindo__palco';
-  Object.assign(palco.style, { left: `${caixa.x}px`, top: `${caixa.y}px`, width: `${W}px`, height: `${H}px`, perspective: `${PERSPECTIVA}px` });
-  const sombra = document.createElement('div');
-  sombra.className = 'abrindo__sombra';
+  palco.className = 'abrindo__palco abrindo__palco--tela';
+  // ponto de fuga no centro do livro: a folha que gira em direção a quem lê não sai da tela
+  palco.style.perspective = `${PERSPECTIVA}px`;
+  palco.style.perspectiveOrigin = `${cx}px ${cy}px`;
   const livro = document.createElement('div');
-  livro.className = 'abrindo__livro';
-  palco.append(sombra, livro);
+  livro.className = 'abrindo__livro abrindo__livro--capa';
+  Object.assign(livro.style, { width: `${2 * W}px`, height: `${H}px`, transformOrigin: `${W}px ${H / 2}px` });
+  palco.append(livro);
 
   const novaFolha = (classe = '') => {
     const f = document.createElement('div');
     f.className = `abrindo__folha ${classe}`.trim();
-    Object.assign(f.style, { left: `${lx}px`, width: `${pw}px`, height: `${H}px` });
+    Object.assign(f.style, { left: `${W}px`, width: `${W}px`, height: `${H}px` });
     const frente = document.createElement('div');
     frente.className = 'abrindo__face abrindo__face--frente';
     const verso = document.createElement('div');
@@ -211,22 +213,14 @@ export function abrirLivro(capa: HTMLElement, href: string) {
     return f;
   };
 
-  // A moldura do leitor (folhas empilhadas, sombra), um pouco atrás: aparece no fim
-  const moldura = document.createElement('div');
-  moldura.className = 'abrindo__moldura';
-  Object.assign(moldura.style, { width: `${W}px`, height: `${H}px` });
-
-  // Bloco da direita: a página da direita do leitor (fica parada) e a espessura embaixo
+  // A página da direita (papel, parada) e a espessura das folhas embaixo dela
   const direita = novaFolha('abrindo__folha--direita');
   direita.style.transform = `translateZ(${-Z_FOLHA}px)`;
   const bordaDir = document.createElement('div');
   bordaDir.className = 'abrindo__borda';
-  Object.assign(bordaDir.style, { left: `${lx}px`, top: `${H}px`, width: `${pw}px`, height: `${9 * unidade}px` });
-  const bordaEsq = document.createElement('div');
-  bordaEsq.className = 'abrindo__borda abrindo__borda--esq';
-  Object.assign(bordaEsq.style, { left: `${lx - pw}px`, top: `${H}px`, width: `${pw}px`, height: `${9 * unidade}px` });
+  Object.assign(bordaDir.style, { left: `${W}px`, top: `${H}px`, width: `${W}px`, height: `${0.03 * H}px` });
 
-  // A capa (frente: a imagem; verso: a contracapa azul) e as folhas que passam até o meio
+  // A capa (frente: a imagem; verso: a contracapa azul) e as folhas lisas que passam até o meio
   const tampa = novaFolha('abrindo__folha--capa');
   const img = capa.querySelector<HTMLImageElement>('img')!;
   const imagem = document.createElement('img');
@@ -240,42 +234,33 @@ export function abrirLivro(capa: HTMLElement, href: string) {
   const zDe = (i: number) => (FOLHAS + 1 - i) * Z_FOLHA;
   [tampa, ...folhas].forEach((f, i) => (f.style.transform = `rotateY(0deg) translateZ(${zDe(i)}px)`));
 
-  livro.append(moldura, bordaEsq, bordaDir, direita, ...[...folhas].reverse(), tampa);
+  livro.append(bordaDir, direita, ...[...folhas].reverse(), tampa);
   cena.append(palco);
   // quem anda agora é a capa da cena: o livro fechado da página inicial some
   (capa.parentElement ?? capa).style.visibility = 'hidden';
 
   // ---------------------------------------------------------------- o livro (um movimento só)
-  // FLIP: no primeiro quadro, a página fechada (direita) coincide com a capa da página inicial, em pé
-  const cx = W / 2;
-  const cy = H / 2;
-  const sx = inicio.width / pw;
-  const sy = inicio.height / H;
-  const tx = inicio.left - caixa.x - cx + sx * (cx - lx);
-  const ty = inicio.top - caixa.y - cy + sy * cy;
-  // poses do protótipo (escala relativa à dupla do leitor, que é a pose final)
-  const meio = celular ? 0 : -pw / 2; // o livro fechado fica centralizado na tela
-  const pose = (x: number, y: number, z: number, rx: number, rz: number, esc: number) =>
-    `translate3d(${x}px, ${y * unidade}px, ${z * unidade}px) rotateX(${rx}deg) rotateZ(${rz}deg) scale(${esc})`;
-  const fator = celular ? 0.6 : 1; // no celular, o giro é mais discreto
+  // pose: a lombada (centro dela) num ponto da tela, inclinação e escala (scale3d: a profundidade das folhas acompanha)
+  const pose = (x: number, y: number, rx: number, rz: number, sx: number, sy = sx) =>
+    `translate3d(${x - W}px, ${y - H / 2}px, 0px) rotateX(${rx}deg) rotateZ(${rz}deg) scale3d(${sx}, ${sy}, ${Math.min(sx, sy)})`;
+  const fechado = cx - (W * k) / 2; // lombada do livro fechado, com ele centralizado
+  const u = 0.78; // no fim: já na proporção da dupla, cresce por igual até ela enquanto o texto aparece
+  const sxD = D.w / (2 * W);
+  const syD = D.h / H;
+  // a curva vai em cada trecho (o tempo de cada pose é o tempo real: o texto aparece na hora certa)
+  const E = CURVA_LIVRO;
   livro.animate(
     [
-      { offset: 0, transform: `translate3d(${tx}px, ${ty}px, 0px) rotateX(0deg) rotateZ(0deg) scale(${sx}, ${sy})` },
-      { offset: 0.1, transform: pose(meio, 24, 0, 36 * fator, -7 * fator, 0.714) }, // deitado
-      { offset: 0.2, transform: pose(meio, 4, 40, 28 * fator, -5 * fator, 0.768) }, // levanta
-      { offset: 0.62, transform: pose(celular ? 0 : -10 * unidade, 0, 20, 14 * fator, -1.5 * fator, 0.857) },
-      { offset: 0.86, transform: pose(0, 0, 0, 0, 0, 0.893) }, // de frente
-      { offset: 1, transform: pose(0, 0, 0, 0, 0, 1) }, // no tamanho da dupla do leitor
+      // FLIP: no primeiro quadro, a página fechada coincide com a capa da página inicial
+      { offset: 0, easing: E, transform: pose(inicio.left, inicio.top + H / 2, 0, 0, 1) },
+      { offset: 0.12, easing: 'ease-out', transform: pose(fechado + 0.4 * (inicio.left - fechado), cy + 0.03 * vh, 30, -5, k * 0.96) }, // tomba para trás
+      { offset: 0.2, easing: 'linear', transform: pose(fechado, cy + 0.02 * vh, 24, -4, k) }, // levanta e vem para o centro; a capa abre
+      { offset: 0.5, easing: 'ease-out', transform: pose(cx - 0.04 * W * k, cy, 12, -1.5, k) }, // abre e anda até o centro junto com a abertura
+      { offset: 0.64, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', transform: pose(cx, cy, 0, 0, k) }, // de frente, ainda no formato da capa
+      { offset: 0.77, easing: 'cubic-bezier(0.3, 0, 0.3, 1)', transform: pose(cx, cy, 0, 0, sxD * u, syD * u) }, // as folhas lisas passam para a proporção da dupla
+      { offset: 1, transform: pose(cx, cy, 0, 0, sxD, syD) }, // cresce por igual até a dupla, enquanto o texto aparece
     ],
-    { duration: TOTAL, easing: CURVA_LIVRO, fill: 'both' },
-  );
-  sombra.animate(
-    [
-      { transform: 'scale(0.62, 0.8) translateX(25%)', opacity: 0 },
-      { transform: 'scale(0.9, 1) translateX(10%)', opacity: 0.45, offset: 0.3 },
-      { transform: 'scale(1.18, 1)', opacity: 0 },
-    ],
-    { duration: TOTAL, easing: CURVA_LIVRO, fill: 'both' },
+    { duration: TOTAL, easing: 'linear', fill: 'both' },
   );
   fundo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: T_FUNDO, easing: 'linear', fill: 'forwards' });
   // com o fundo já cobrindo a página inicial, o leitor é montado por baixo
@@ -294,31 +279,26 @@ export function abrirLivro(capa: HTMLElement, href: string) {
     );
     // curvatura: a sombra em gradiente aparece no meio do giro e some ao pousar
     f.querySelectorAll<HTMLElement>('.abrindo__sombreado').forEach((s) =>
-      s.animate([{ opacity: 0 }, { opacity: 0.55, offset: 0.5 }, { opacity: 0 }], opcoes(t.atraso, t.duracao)),
+      s.animate([{ opacity: 0 }, { opacity: 0.4, offset: 0.5 }, { opacity: 0 }], opcoes(t.atraso, t.duracao)),
     );
   };
   virar(tampa, zDe(0), T_CAPA);
   folhas.forEach((f, i) => virar(f, zDe(i + 1), T_FOLHA(i + 1)));
-  const ultima = T_FOLHA(FOLHAS);
-  bordaEsq.animate([{ opacity: 0 }, { opacity: 1 }], opcoes(ultima.atraso, ultima.duracao));
-  // a moldura do leitor (folhas empilhadas, sombra) chega enquanto o livro fica de frente
-  moldura.animate([{ opacity: 0 }, { opacity: 1 }], { delay: TOTAL * 0.86, duration: TOTAL * 0.14, easing: 'linear', fill: 'both' });
-  for (const b of [bordaEsq, bordaDir]) b.animate([{ opacity: 1 }, { opacity: 0 }], { delay: TOTAL * 0.86, duration: TOTAL * 0.14, easing: 'linear', fill: 'forwards', composite: 'replace' });
+  bordaDir.animate([{ opacity: 1 }, { opacity: 0 }], { delay: TOTAL * 0.64, duration: TOTAL * 0.09, easing: 'linear', fill: 'forwards' });
 
-  // ---------------------------------------------------------------- o leitor por baixo
+  // ---------------------------------------------------------------- o leitor por cima, no fim
   let leitorPronto = false;
   pronto.then((leitor) => {
     leitorPronto = true;
     performance.mark('capa:abre');
     fundo.remove();
-    // cópias fiéis do leitor: a página da direita (no bloco da direita) e a da esquerda (no verso da última folha)
-    direita.querySelector('.abrindo__face--frente')!.prepend(copiaDoLeitor(leitor, { x: pagina.x, y: pagina.y, w: 0, h: 0 }));
-    if (!celular) {
-      const verso = folhas[FOLHAS - 1].querySelector<HTMLElement>('.abrindo__face--verso')!;
-      verso.prepend(copiaDoLeitor(leitor, { x: caixa.x, y: caixa.y, w: 0, h: 0 }));
-      verso.classList.add('abrindo__face--pagina');
-    }
-    moldura.append(copiaDoLeitor(leitor, { x: caixa.x, y: caixa.y, w: 0, h: 0 }));
+    // a cópia fiel da dupla do leitor, por cima das folhas: aparece enquanto o livro cresce por igual até a dupla
+    const copia = copiaDoLeitor(leitor, { x: D.x, y: D.y, w: 0, h: 0 });
+    Object.assign(copia.style, { left: '0px', top: '0px', transformOrigin: '0 0', transform: `translateZ(${3 * Z_FOLHA * (FOLHAS + 2)}px) scale3d(${1 / sxD}, ${1 / syD}, 1)`, opacity: '0' });
+    livro.append(copia);
+    const animacaoDoLivro = livro.getAnimations()[0];
+    const agora = Number(animacaoDoLivro?.currentTime ?? 0);
+    copia.animate([{ opacity: 0 }, { opacity: 1 }], { delay: Math.max(0, TOTAL * 0.77 - agora), duration: TOTAL * 0.15, easing: 'ease-out', fill: 'forwards' });
     if (cena.dataset.esperando) {
       delete cena.dataset.esperando;
       cena.getAnimations({ subtree: true }).forEach((a) => a.play());
@@ -335,11 +315,9 @@ export function abrirLivro(capa: HTMLElement, href: string) {
   const animacaoDoLivro = livro.getAnimations()[0];
   animacaoDoLivro.finished.then(() => {
     // abas e barra inferior aparecem com um fade curto (o livro já está no lugar exato)
-    const raiz = document.documentElement;
     requestAnimationFrame(() => {
       performance.mark('capa:fim');
       terminar(cena);
-      void raiz;
       document.querySelectorAll<HTMLElement>('.abas, [data-controles]').forEach((el) => {
         const a = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
         a.finished.then(() => a.cancel(), () => {});

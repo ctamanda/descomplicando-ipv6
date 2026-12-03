@@ -69,6 +69,22 @@ async function amostrar(page: Page) {
         })(),
         folhas: cena ? cena.querySelectorAll('.abrindo__folha:not(.abrindo__folha--capa):not(.abrindo__folha--direita)').length : 0,
         espessura: cena ? cena.querySelectorAll('.abrindo__borda').length : 0,
+        agora: performance.now(),
+        // as folhas lisas: a cor do papel (a de uma página do leitor)
+        corFolha: (() => {
+          const f = cena?.querySelector('.abrindo__folha:not(.abrindo__folha--capa) .abrindo__face--frente');
+          return f ? getComputedStyle(f).backgroundColor : '';
+        })(),
+        // todas as folhas juntas (o livro inteiro, como aparece na tela) e a página da direita
+        folhasCaixa: (() => {
+          const rs = cena ? [...cena.querySelectorAll('.abrindo__folha')].map((el) => el.getBoundingClientRect()) : [];
+          if (!rs.length) return null;
+          return [Math.min(...rs.map((r) => r.left)), Math.min(...rs.map((r) => r.top)), Math.max(...rs.map((r) => r.right)), Math.max(...rs.map((r) => r.bottom))];
+        })(),
+        direita: (() => {
+          const d = cena?.querySelector('.abrindo__folha--direita');
+          return d ? caixa(d) : null;
+        })(),
         tintaLeitor: (() => {
           const t = document.querySelector('[data-livro] [data-texto]');
           if (!t || getComputedStyle(t).visibility === 'hidden') return 0;
@@ -82,7 +98,7 @@ async function amostrar(page: Page) {
     requestAnimationFrame(passo);
   });
 }
-type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number; tintaCena: number; tintaLeitor: number; fonteCena: string; fonteLeitor: string; folhas: number; espessura: number };
+type Amostra = { t: number; cena: number[] | null; parado: boolean; opCena: number; leitor: number[] | null; opLeitor: number; tintaCena: number; tintaLeitor: number; fonteCena: string; fonteLeitor: string; folhas: number; espessura: number; agora: number; corFolha: string; folhasCaixa: number[] | null; direita: number[] | null };
 
 test('ao clicar, o livro tomba, se levanta, abre e folheia até o meio e termina exatamente sobre a dupla do leitor', async ({ page }, info) => {
   test.skip(info.project.name.startsWith('iphone'), 'no celular: celular.spec.ts (capa no celular)');
@@ -101,9 +117,34 @@ test('ao clicar, o livro tomba, se levanta, abre e folheia até o meio e termina
   const marcas = await page.evaluate(() => Object.fromEntries(['capa:clique', 'capa:fim'].map((n) => [n, performance.getEntriesByName(n)[0]?.startTime ?? NaN])));
   expect(marcas['capa:fim'] - marcas['capa:clique']).toBeGreaterThanOrEqual(2100);
   expect(marcas['capa:fim'] - marcas['capa:clique']).toBeLessThan(3200); // folga para máquina carregada
-  // livro com espessura (borda das folhas embaixo) e as folhas que passam até o meio (7, além da capa)
-  expect(Math.max(...com.map((a) => a.espessura))).toBe(2);
-  expect(Math.max(...com.map((a) => a.folhas))).toBe(7);
+  // livro com espessura (borda das folhas embaixo) e as folhas lisas que passam até o meio (5, além da capa)
+  expect(Math.max(...com.map((a) => a.espessura))).toBe(1);
+  expect(Math.max(...com.map((a) => a.folhas))).toBe(5);
+  // as folhas têm a cor do papel do tema (no escuro, nunca brancas: sem clarão)
+  const papel = await page.evaluate(() => {
+    const d = document.createElement('div');
+    d.style.background = 'var(--pagina)';
+    document.body.append(d);
+    const c = getComputedStyle(d).backgroundColor;
+    d.remove();
+    return c;
+  });
+  for (const a of com.filter((x) => x.corFolha)) expect(a.corFolha).toBe(papel);
+  if (info.project.name.endsWith('escuro')) expect(papel).not.toBe('rgb(255, 255, 255)');
+  // em todos os quadros, o livro inteiro dentro da tela
+  const tela = page.viewportSize()!;
+  for (const a of com.filter((x) => x.folhasCaixa)) {
+    const [esq, topo, dir, baixo] = a.folhasCaixa!;
+    expect(esq >= -1 && topo >= -1 && dir <= tela.width + 1 && baixo <= tela.height + 1, `livro fora da tela em ${Math.round(a.agora - marcas['capa:clique'])} ms`).toBe(true);
+  }
+  // em movimento, o formato da capa (mais alto que largo) num tamanho moderado (até 60% da altura da tela)
+  const emMovimento = com.filter((x) => x.direita && x.agora - marcas['capa:clique'] > 450 && x.agora - marcas['capa:clique'] < 1300);
+  expect(emMovimento.length).toBeGreaterThan(5);
+  for (const a of emMovimento) {
+    const [, , largura, altura] = a.direita!;
+    expect(altura, `formato em ${Math.round(a.agora - marcas['capa:clique'])} ms`).toBeGreaterThan(largura);
+    expect(altura / tela.height, `tamanho em ${Math.round(a.agora - marcas['capa:clique'])} ms`).toBeLessThanOrEqual(0.62);
+  }
   // nunca dois textos ao mesmo tempo: o leitor de verdade só aparece quando a cena sai
   for (const a of amostras) expect(Math.min(a.tintaCena, a.tintaLeitor), `textos sobrepostos em ${Math.round(a.t)} ms`).toBe(0);
   // a cópia do leitor na cena tem a mesma fonte, tamanho, entrelinha e cor do leitor
